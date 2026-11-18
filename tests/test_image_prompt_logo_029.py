@@ -270,13 +270,15 @@ def test_thumbnail_brand_reply_is_retried(mock_factory_create):
     assert gen.warnings == []
 
 
-@pytest.mark.parametrize("objects", [
-    "a closed Samsung laptop on a wooden desk",
-    "a Galaxy smartphone lying face down",
-    "an iPad on a stand",
+@pytest.mark.parametrize("objects,reason_head", [
+    ("a closed Samsung laptop on a wooden desk", "OBJECTS uses a brand or logo word (\"Samsung\")"),
+    ("a Pixel smartphone lying face down", "OBJECTS uses a brand or logo word (\"Pixel\")"),
+    ("an iPad on a stand", "OBJECTS uses a brand or logo word (\"iPad\")"),
+    # galax* は 024 の拒否語 (宇宙の絵を避ける) に先に当たる。拒否されることは同じ
+    ("a Galaxy smartphone lying face down", "OBJECTS uses a word that is not allowed (\"Galaxy\")"),
 ])
-def test_thumbnail_brand_names_are_rejected(objects):
+def test_thumbnail_brand_names_are_rejected(objects, reason_head):
     gen = ImagePromptGenerator.__new__(ImagePromptGenerator)
     parts, reason = gen._parse_thumbnail_parts(f"PLACE: a bedroom\nOBJECTS: {objects}\nSURFACE: a bare wall")
     assert parts is None
-    assert reason.startswith("OBJECTS uses a brand or logo word")
+    assert reason.startswith(reason_head)
