@@ -17,18 +17,22 @@ NO_EXTRA_SYMBOLS = "Add no symbol or graphic that \"Draw\" does not name"
 
 def test_prefix_has_plain_device_surface_clause():
     prefix = ImagePromptGenerator.SEGMENT_PROMPT_PREFIX
+    # 029 でロゴを名指しする語と「蓋・背面は無地」を足した (ブリーフ 029 の指示)
     assert prefix == (
         "An unpopulated, wordless scene with no people, no hands, no faces, no text, signage or labels, "
-        f"{DEVICE_CLAUSE}: "
+        f"no logos, brand marks or emblems, {DEVICE_CLAUSE} with blank lids and backs: "
     )
     assert prefix.lower().count("no text") == 1
-    # 既存テストの上限 (134 字) はこの長さちょうど
-    assert len(prefix) == 134
+    # 既存テストの上限 (029 で 134 → 194 字) はこの長さちょうど
+    assert len(prefix) == 194
 
 
 def test_device_clause_is_positive_only():
-    """FLUX schnell は否定の名詞を描くので、足した語句には否定形も、ロゴ・型番・文字の名詞も入れない (2026-10-26 PM 判断)。"""
-    added = ImagePromptGenerator.SEGMENT_PROMPT_PREFIX.split("labels, ", 1)[1]
+    """FLUX schnell は否定の名詞を描くので、足した語句には否定形も、ロゴ・型番・文字の名詞も入れない (2026-10-26 PM 判断)。
+
+    029 でロゴは名指しで禁じる形に変えた (ブリーフ 029)。機器の表面の語句 (emblems, の後) は肯定形のまま。
+    """
+    added = ImagePromptGenerator.SEGMENT_PROMPT_PREFIX.split("emblems, ", 1)[1]
     for word in ("no ", "without", "logo", "model name", "character", "brand name"):
         assert word not in added.lower()
 

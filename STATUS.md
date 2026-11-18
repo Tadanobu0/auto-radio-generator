@@ -1,5 +1,12 @@
 # STATUS
 
+## 場面画像・サムネイル背景のメーカーのロゴを弱める(ブリーフ 029)— 2026-11-19 時点
+- ブランチ `pm/029` に実装済み。main へは未マージ。効き目は merge・deploy 後の候補 9 枚で見る
+- 前置き(場面画像・サムネイル背景で共通の `SEGMENT_PROMPT_PREFIX`): 「An unpopulated, wordless scene with no people, no hands, no faces, no text, signage or labels, no logos, brand marks or emblems, plain matte unbranded device surfaces with blank lids and backs: 」(194 字)。ブランド名(apple 等)は前置きに書かない
+- LLM の場面プロンプトにブランド名・ロゴの語があれば、何が悪いかを添えて 1 回やり直し。直らなければブランド名を一般名に替え(MacBook → laptop、iPhone → smartphone、Samsung 等は削る)、ロゴの語を含む「,」区切りの句を落として使う(warnings に記録)。visuals の無い場面も同じ。focus・draw の短い英文は置き換えだけ。サムネイル背景は 3 行の検査にブランド名を足し、従来どおりやり直し → 汎用の場面
+- 既存テストの前置きの固定値(完全一致・長さ 134・「足した語句に no / logo が無い」)を新しい前置きに合わせて直した(ブリーフの指示どおりロゴを名指ししたため。報告の未解決点)
+- テスト: `tests/test_image_prompt_logo_029.py` を追加。このジョブではテストのコマンドが許可されず**未実行**(merge 前に PM が Mac で流す)
+
 ## 受付窓口(b70-gate)向けの overlay を足す(ブリーフ 028)— 2026-11-14 時点
 - ブランチ `pm/028` に実装済み。main へは未マージ
 - `config/b70gate.overlay.yaml` を新規。中身は `config/b70.overlay.yaml` と同じで `comfyui.base_url` だけ `http://192.168.0.86:8188`(窓口)。誰かが引数か `ARG_CONFIG` で渡すまで読まれない。既存ファイル・コードは変えていない

@@ -171,7 +171,8 @@ class TestPrefix:
         assert "screen" not in prefix.lower()
         assert "lettering" not in prefix.lower()
         # 015 で機器の表面の語句を足し、100 → 134 字に広げた (2026-10-26 PM 了承)
-        assert len(prefix) <= 134
+        # 029 でロゴを名指しする語と「蓋・背面は無地」を足し、134 → 194 字に広げた (ブリーフ 029)
+        assert len(prefix) <= 194
         # 肯定形の言い回しを先に置く
         assert prefix.startswith("An unpopulated, wordless scene")
 

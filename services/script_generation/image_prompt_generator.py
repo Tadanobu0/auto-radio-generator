@@ -41,10 +41,47 @@ class ImagePromptGenerator:
     # The device-surface clause (015) was added after garbled logo-like words appeared on a
     # router's front panel despite "no text, signage or labels"; it is positive only, for the
     # same reason (no "no logos").
+    # 029: "unbranded" alone did not stop the apple-like logo on phones and laptops (radio_director
+    # 086: 8 of 9 candidates of a phone-and-laptop scene showed it), so logos, brand marks and
+    # emblems are now named like text, signage and labels, and the lids and backs of devices are
+    # stated as blank. No brand name is written (naming "apple" would invite it).
+    # The thumbnail background (024) uses the same prefix.
     SEGMENT_PROMPT_PREFIX = (
         "An unpopulated, wordless scene with no people, no hands, no faces, "
-        "no text, signage or labels, plain matte unbranded device surfaces: "
+        "no text, signage or labels, no logos, brand marks or emblems, "
+        "plain matte unbranded device surfaces with blank lids and backs: "
     )
+
+    # Brand and product names, and logo words, in an LLM-written scene prompt (029). A prompt
+    # with any of them is asked for once more; if the retry still has one, the names are
+    # replaced by generic nouns (_strip_brands) as a last resort.
+    # "Apple" / "Galaxy" / "Pixel" are brands only when capitalized or followed by a device
+    # word, so an apple on a table or a pixel grid is not caught.
+    _BRAND_NAME = re.compile(
+        r"\b(?:macbook\w*|imac\w*|iphone\w*|ipad\w*|airpods?|samsung|google|microsoft|"
+        r"dell|lenovo|thinkpad|sony|xperia|huawei|xiaomi|asus|acer)\b",
+        re.IGNORECASE,
+    )
+    _CONTEXT_BRAND = re.compile(
+        r"\b(?:Apple|Galaxy|Pixel)\b|"
+        r"\b(?:apple|galaxy|pixel)(?=[\s-]+(?:logos?|laptops?|notebooks?|computers?|phones?|"
+        r"smartphones?|tablets?|watch(?:es)?|devices?|brand))",
+    )
+    _LOGO_WORD = re.compile(
+        r"\b(?:logo\w*|emblems?|trademark\w*|insignia|brand(?:ed|ing)|brand[\s-]+(?:names?|marks?))\b",
+        re.IGNORECASE,
+    )
+    # Generic nouns for product names; bare brand words are dropped with the model tokens after them
+    _GENERIC_PRODUCTS = (
+        (r"iphone\w*", "smartphone"),
+        (r"ipad\w*", "tablet"),
+        (r"macbook\w*", "laptop"),
+        (r"thinkpad\w*", "laptop"),
+        (r"imac\w*", "desktop computer"),
+        (r"airpods?", "wireless earbuds"),
+        (r"xperia\w*", "smartphone"),
+    )
+    _MODEL_TOKENS = r"(?i:(?:[\s-]+(?:pro|max|air|mini|ultra|plus|studio|\d+\w*|[a-z]\d+\w*)\b)*)"
 
     # Upper bound for the script excerpt handed to the LLM (same budget as the former
     # "first 800 chars" excerpt, now spread over the whole segment).
@@ -282,11 +319,36 @@ Generate the prompt now:"""
             )
 
         body, reason, _ = await self._ask_llm(segment, system_prompt, user_message)
+        reasons = [reason]
         if body is not None:
-            return self._accept(body)
+            brand = self._find_brand_word(body)
+            if brand is None:
+                return self._accept(body)
+            # A brand / logo word: ask once more, then make the names generic (029)
+            reason = f"brand check failed (\"{brand}\")"
+            logger.warning(f"Image prompt for {segment.segment_id}: {reason}")
+            reasons = [f"try 1: {reason}"]
+            retry, retry_reason, _ = await self._ask_llm(
+                segment, system_prompt, user_message + self._retry_note(reason)
+            )
+            if retry is not None:
+                retry_brand = self._find_brand_word(retry)
+                if retry_brand is None:
+                    logger.warning(
+                        f"Image prompt for {segment.segment_id} accepted on retry after: {reasons[0]}"
+                    )
+                    return self._accept(retry)
+                retry_reason = f"brand check failed (\"{retry_brand}\")"
+                body = retry
+            reasons.append(f"try 2: {retry_reason}")
+            stripped = self._strip_brands(body)
+            if stripped:
+                self._add_fallback_warning(segment, reasons, "used the prompt with brand names and logos removed")
+                return self._accept(stripped)
+            reasons.append("nothing left after removing brand names and logos")
 
         # Fallback to generic prompt (scenes without a scene direction only)
-        self._add_fallback_warning(segment, [reason], "used the generic fallback prompt")
+        self._add_fallback_warning(segment, reasons, "used the generic fallback prompt")
         console.print(f"[yellow]Using fallback prompt[/yellow]")
         return self._get_fallback_prompt(segment, identity)
 
@@ -296,6 +358,42 @@ Generate the prompt now:"""
         logger.info(f"Generated prompt: {prompt[:100]}...")
         console.print(f"[dim]Prompt: {prompt[:80]}...[/dim]")
         return prompt
+
+    @classmethod
+    def _find_brand_word(cls, text: str) -> Optional[str]:
+        """First brand / product name or logo word in text (029), else None."""
+        hits = [
+            match for pattern in (cls._BRAND_NAME, cls._CONTEXT_BRAND, cls._LOGO_WORD)
+            if (match := pattern.search(text))
+        ]
+        if not hits:
+            return None
+        return min(hits, key=lambda match: match.start()).group(0)
+
+    @classmethod
+    def _strip_brands(cls, text: str) -> str:
+        """text with product names made generic, brand words dropped and logo clauses removed (029).
+
+        Last resort after a retry that still names a brand: "an Apple MacBook Pro" -> "a laptop",
+        "a Samsung Galaxy S24 phone" -> "a phone"; a comma-separated clause with a logo word is
+        dropped whole. Returns "" when nothing is left.
+        """
+        mark = "\x00"  # where a word was replaced, so a / an is fixed only there
+        for noun, generic in cls._GENERIC_PRODUCTS:
+            text = re.sub(
+                rf"\b(?:apple[\s-]+)?{noun}{cls._MODEL_TOKENS}", mark + generic, text, flags=re.IGNORECASE
+            )
+        text = re.sub(rf"(?:{cls._BRAND_NAME.pattern}){cls._MODEL_TOKENS}", mark, text, flags=re.IGNORECASE)
+        text = re.sub(rf"(?:{cls._CONTEXT_BRAND.pattern}){cls._MODEL_TOKENS}", mark, text)
+        text = re.sub(rf"(?:\s*{mark})+\s*", f" {mark}", text)
+        text = re.sub(rf"\b([Aa])n {mark}(?=[^aeiouAEIOU\W])", rf"\1 {mark}", text)
+        text = re.sub(rf"\b([Aa]) {mark}(?=[aeiouAEIOU])", rf"\1n {mark}", text)
+        text = text.replace(mark, "")
+        clauses = [clause for clause in text.split(",") if not cls._LOGO_WORD.search(clause)]
+        text = ",".join(clauses)
+        text = re.sub(r"\s+", " ", text)
+        text = re.sub(r"\s+([,.])", r"\1", text)
+        return text.strip(" ,.")
 
     async def _ask_llm(
         self, segment: ScriptSegment, system_prompt: str, user_message: str
@@ -363,20 +461,36 @@ Generate the prompt now:"""
         for attempt in range(2):
             body, reason, long_body = await self._ask_llm(segment, system_prompt, message)
             if body is not None:
+                brand = self._find_brand_word(body)
                 problem = find_placement_problem(visual.draw, visual.avoid, body)
-                if problem is None:
+                if brand is None and problem is None:
                     if reasons:
                         logger.warning(
                             f"Image prompt for {segment.segment_id} accepted on retry after: {'; '.join(reasons)}"
                         )
                     return self._accept(body)
-                reason = f"placement check failed ({problem})"
+                failures = []
+                if brand is not None:
+                    failures.append(f"brand check failed (\"{brand}\")")
+                if problem is not None:
+                    failures.append(f"placement check failed ({problem})")
+                reason = "; ".join(failures)
                 logger.warning(f"Image prompt for {segment.segment_id}: {reason}")
-                rejected.append(("placement", body))
+                if brand is None:
+                    rejected.append(("placement", body))
+                elif (stripped := self._strip_brands(body)):
+                    # Brand names made generic (029): usable as is when its placement passes
+                    stripped_ok = find_placement_problem(visual.draw, visual.avoid, stripped) is None
+                    rejected.append(("brand" if stripped_ok else "placement", stripped))
             elif long_body is not None:
-                rejected.append(("long", long_body))
+                rejected.append(("long", self._strip_brands(long_body) if self._find_brand_word(long_body) else long_body))
             reasons.append(f"try {attempt + 1}: {reason}")
             message = user_message + self._retry_note(reason)
+
+        for kind, body in rejected:
+            if kind == "brand":
+                self._add_fallback_warning(segment, reasons, "used the prompt with brand names and logos removed")
+                return self._accept(body)
 
         short, short_reason = await self._short_scene_prompt(segment, color_palette, aesthetic)
         if short is not None:
@@ -403,17 +517,23 @@ Generate the prompt now:"""
     @staticmethod
     def _retry_note(reason: str) -> str:
         """Extra block for the retry, saying what was wrong with the first prompt."""
-        if reason.startswith("placement check failed"):
-            detail = (
-                f"Your previous prompt was rejected: {reason}. Write the place exactly as \"Draw\" "
+        fixes = []
+        if "brand check failed" in reason:
+            fixes.append(
+                "Name every device generically (a smartphone, a laptop, a tablet) with plain blank "
+                "lids and backs, and write no brand, product name, logo or emblem."
+            )
+        if "placement check failed" in reason:
+            fixes.append(
+                "Write the place exactly as \"Draw\" "
                 "gives it, as words about the furniture or spot (e.g. 腰の高さの棚 -> on a waist-height "
                 "shelf), and keep the hero off the floor and off low furniture."
             )
-        elif reason.startswith("LLM output too long"):
-            detail = f"Your previous prompt was rejected: {reason}. Keep it to ONE paragraph of 60-110 words."
-        else:
+        if reason.startswith("LLM output too long"):
+            fixes.append("Keep it to ONE paragraph of 60-110 words.")
+        if not fixes:
             return ""
-        return f"\n\nCORRECTION:\n{detail}"
+        return f"\n\nCORRECTION:\nYour previous prompt was rejected: {reason}. " + " ".join(fixes)
 
     SHORT_SCENE_SYSTEM_PROMPT = """You turn a Japanese scene direction for a background picture into ONE plain English sentence that describes only what is in the picture.
 - Keep the same main objects and the same number of units, written as an English word (one, two, three ...)
@@ -446,6 +566,9 @@ Generate the prompt now:"""
             logger.error(f"Short scene prompt failed for {segment.segment_id}: {e}")
             return None, f"LLM call failed ({type(e).__name__}: {self._short(e)})"
         sentence = sentence.rstrip(" .,")
+        if sentence and self._find_brand_word(sentence):
+            # Already the fallback, so no retry: brand names made generic (029)
+            sentence = self._strip_brands(sentence)
         if not sentence:
             return None, "LLM returned an empty sentence"
         # The LLM sentence may drop avoid and the placement words; code adds them (016)
@@ -827,6 +950,8 @@ RULES:
                 + f"\n\nCORRECTION:\nYour previous answer was rejected: {reason}. "
                 "Write the three lines again, following every rule."
             )
+            if reason and "brand or logo word" in reason:
+                message += " Name every device generically (a smartphone, a laptop) with no brand, product name or logo."
 
         warning = (
             f"thumbnail background prompt fell back: {'; '.join(reasons)}; "
@@ -882,6 +1007,9 @@ RULES:
             banned = self._THUMBNAIL_BANNED_WORDS.search(value)
             if banned:
                 return None, f"{key} uses a word that is not allowed (\"{banned.group(0)}\")"
+            brand = self._find_brand_word(value)
+            if brand:
+                return None, f"{key} uses a brand or logo word (\"{brand}\")"
         return (found["PLACE"], found["OBJECTS"], found["SURFACE"]), None
 
     def _compose_thumbnail_prompt(

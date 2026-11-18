@@ -1,5 +1,11 @@
 # DECISIONS
 
+## 2026-11-19 前置きでロゴを名指しで禁じ、LLM のブランド名は 1 回やり直し → 一般名に置き換える(ブリーフ 029)
+- 決定: `SEGMENT_PROMPT_PREFIX` の「labels, 」の後に「no logos, brand marks or emblems, 」、末尾の機器の表面に「with blank lids and backs」を足す(134 → 194 字)。ブランド名(apple 等)は前置きに入れない。LLM の場面プロンプトの検査にブランド名(MacBook / iPhone / iPad / Samsung / Google / Sony 等。Apple・Galaxy・Pixel は大文字か機器の語が続くときだけ)とロゴの語(logo / emblem / trademark / branded / brand name・mark)を足し、出たら 1 回やり直し、直らなければ一般名へ置き換え + ロゴの句を削除して使う
+- 理由: 「unbranded」だけでは 086 で 9 枚中 8 枚にロゴが出た。「no X」は X を呼ぶ恐れがある(015 の PM 判断)が、ブリーフ 029 がロゴの名指しを指示したため、その判断をロゴについては改める。一方 "apple" を書くと果物・ロゴそのものを呼ぶ恐れが大きいので、ブリーフの例の「no apple logo」は採らなかった
+- 置き換えを逃げ道にした理由: visuals のある場面はやり直しの後に短い英文へ落ちるが、ブランド名だけの失敗なら一般名に替えた本文の方が場面の指定に近い(置き場所の検査は替えた後の本文でもう一度見る)
+- 却下案: 前置きに「no apple logo」も入れる(名指しで呼び込む)/ やり直しなしで常に置き換える(ブリーフはやり直しを先に求めた)/ apple・pixel・galaxy を常に拒否(果物のりんご・pixel grid・星の galaxy まで落ちる)
+
 ## 2026-11-14 受付窓口向けは b70.overlay.yaml の写しに base_url だけ替えた別ファイルにする(ブリーフ 028)
 - 決定: `config/b70gate.overlay.yaml` を b70.overlay.yaml と同じキー・値で持ち、`comfyui.base_url` だけ `http://192.168.0.86:8188`(b70-gate)。切り替えは radio_director の `config_overlay` の 1 か所(PM 了承 11/14、報告 027 の案 1)
 - 理由: 重ねられる overlay は 1 本だけ(`resolve_config_overlay`)なので、base_url だけの小さな yaml では B70 用の workflow・大きさが乗らない。値の食い違いは `tests/test_b70gate_overlay_028.py` で検出する
