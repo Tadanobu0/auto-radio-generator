@@ -336,7 +336,7 @@ def test_fixed_mix_filter_has_no_auto_division():
     assert "normalize=0" in f
     assert "amix=inputs=3:duration=first" in f
     assert "[1:a]volume=0.500000" in f
-    assert "volume=0.8:enable='between(t,61.5,64.5)'" in f
+    assert "volume=0.800000:enable='between(t,61.5,64.5)'" in f
     assert "afade=t=out:st=897.0:d=3.0" in f
     assert "[2:a]adelay=delays=61500|61500,volume=1.000000[jingle0]" in f
     assert "loudnorm" not in f
@@ -371,7 +371,7 @@ def test_renderer_fixed_gain_command(tmp_path):
     cmd = r._build_fixed_gain_command(tl, tmp_path / "pre.f32", gains, finish="none")
     assert cmd[cmd.index("-filter_complex") + 1].count("[jingle") == 4  # 2 本 × (出力 + amix の入力)
     assert cmd[-7:] == ["-f", "f32le", "-ar", "48000", "-ac", "2", str(tmp_path / "pre.f32")]
-    assert "volume=0.8:enable=" in cmd[cmd.index("-filter_complex") + 1]
+    assert "volume=0.800000:enable=" in cmd[cmd.index("-filter_complex") + 1]
     cmd2 = r._build_fixed_gain_command(tl, tmp_path / "out.wav", gains, finish="loudnorm")
     assert "pcm_s16le" in cmd2 and "loudnorm" in cmd2[cmd2.index("-filter_complex") + 1]
 

@@ -164,6 +164,17 @@ def get_param(plugin, name: str, label: str = ""):
     return getattr(plugin, resolve_param(plugin, name, label))
 
 
+def as_float(value) -> float:
+    """数か、"2.5 dB" のような単位付きの文字を float にする。"""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        m = re.match(r"\s*([-+]?\d+(?:\.\d+)?)", str(value))
+        if not m:
+            raise PluginError(f"数として読めない値: {value!r}")
+        return float(m.group(1))
+
+
 def load_stage(stage, plugin_dir: str | Path, strict: bool = True):
     """PluginStageConfig 1 段を読み、値を入れる。(plugin, 記録)。"""
     pb = import_pedalboard()

@@ -64,7 +64,7 @@ def build_fixed_mix_filter(
     bgm = f"[1:a]volume={_lin(gains.bgm_gain_db)}"
     if jingle_periods and duck_multiplier is not None:
         between = "+".join(f"between(t,{s},{e})" for s, e in jingle_periods)
-        bgm += f",volume={duck_multiplier}:enable='{between}'"
+        bgm += f",volume={duck_multiplier:.6f}:enable='{between}'"
     bgm += f",afade=t=in:st=0:d={fade_in_sec},afade=t=out:st={fade_out_start}:d={fade_out_sec}[bgm]"
     parts = [bgm]
 

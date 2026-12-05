@@ -15,7 +15,15 @@ from pathlib import Path
 from typing import Optional
 
 from .loudness import db_to_gain, find_ffmpeg, measure_array, measure_file, read_f32le, write_f32le
-from .plugin_host import PluginError, build_board, get_param, measure_latency, process_aligned, set_params
+from .plugin_host import (
+    PluginError,
+    as_float,
+    build_board,
+    get_param,
+    measure_latency,
+    process_aligned,
+    set_params,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -63,8 +71,8 @@ def master_mix(
         raise PluginError(f"master.maximizer_stage={cfg.maximizer_stage} が chain の外")
     maximizer = board[cfg.maximizer_stage]
     label = cfg.chain[cfg.maximizer_stage].plugin
-    input_gain = float(get_param(maximizer, cfg.maximizer_input_gain_param, label))
-    ceiling = float(get_param(maximizer, cfg.maximizer_ceiling_param, label))
+    input_gain = as_float(get_param(maximizer, cfg.maximizer_input_gain_param, label))
+    ceiling = as_float(get_param(maximizer, cfg.maximizer_ceiling_param, label))
 
     report: dict = {
         "premaster_measured_lufs": round(pre.integrated_lufs, 2),
