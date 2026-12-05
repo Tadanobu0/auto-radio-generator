@@ -1,0 +1,13 @@
+# Mac の書き出しで常に config.yaml に重ねる設定 (ブリーフ 032, 2026-12-05)
+#
+# 番組の書き出しは Mac だけで行う (Windows の経路は凍結・予備)。config.yaml の既定値は
+# Windows の値のまま変えず、Mac で要る値をここに集める。
+# radio_director は Mac の書き出しで、この overlay を常に先頭に重ねる前提:
+#   config_overlay="config/mac_render.overlay.yaml,config/mac_audio.overlay.yaml"
+#   (または ARG_CONFIG に同じカンマ区切り。後ろが勝つ)
+# ここに書いたキーだけが config.yaml の値を置き換える (dict はキーごとに重なる)。
+
+video_renderer:
+  # 1 枚画像の経路 (場面が 1 つも無いとき) のエンコーダ。config.yaml の既定 true は
+  # h264_nvenc (NVIDIA の GPU) で、Mac には無いので ffmpeg が落ちる。Mac では libx264
+  use_gpu: false

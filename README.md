@@ -451,7 +451,8 @@ YouTube への自動アップロード機能を使う場合、プロジェクト
   - 試しエンコードは `-m encode_trial` を付けたときだけ流れる(NVENC の分は Mac では通らない)
   - Mac の ffmpeg は Homebrew の `/opt/homebrew/bin/ffmpeg`。本物の BIZ UDPGothic は `~/radio-fonts`
     (`ARG_TEST_FONT_DIR` で替えられる)
-  - 2026-12-05 時点の件数: 1124 passed / 31 skipped / 0 failed(skip は試しエンコード 8 件と Meiryo が要る 23 件)
+  - 2026-12-05 時点の件数: 1198 passed / 31 skipped / 0 failed(032 の取り込み前の `pm/032`。030 を含む)
+  - Homebrew の `ffmpeg` には drawtext が無い。字を描く・書き出しまで通すテストは `/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg` を使う
 - **main への取り込みは「Windows 本番への配備」ではない。** Windows 本番(`E:\windsurf\auto_radio_generator`)は
   番組では使わない予備(merge の後の Windows への deploy は cc-bridge 側で外した)。
 - **main に入ると、次の書き出しから Mac の本番に効く。** cc-bridge の merge の直後に、Mac の `~/arg-render` が
@@ -459,6 +460,13 @@ YouTube への自動アップロード機能を使う場合、プロジェクト
   依存(`requirements.txt`)の入れ直しまでされるかは未確認なので、依存を変えた取り込みは書き出しの前に確かめる。
 - Windows 向けの予備の経路(`C:/Windows/Fonts` の Meiryo、`ffmpeg.exe` の探索、`_escape_windows_path`、
   NVENC など)は**コードに残したまま凍結**する(消さない・作り込まない)。
+- **Mac の書き出しは radio_director が `config/mac_render.overlay.yaml` を常に先頭に重ねる前提**(ブリーフ 032)。
+  config.yaml の既定値は Windows の値のまま変えず、Mac で要る値はこの overlay に集める
+  (今は `video_renderer.use_gpu: false` だけ。既定 true の h264_nvenc は Mac に無く、1 枚画像の経路で ffmpeg が落ちる)。
+  音の仕上げも入にするときは後ろに足す: `config_overlay="config/mac_render.overlay.yaml,config/mac_audio.overlay.yaml"`
+  (`ARG_CONFIG` でも同じ。後ろが勝つ)
+- 1 枚画像の経路(場面が無いとき)も、`video_renderer.mix.mode: fixed_gain` なら場面ありの経路と同じ
+  `AudioTrackRenderer` で音を作ってから載せる(固定利得のミックス・`master.enabled` なら Ozone)。既定の amix は今までどおり
 - **arg-remote(凍結・予備)**: `~/cc-bridge/bin/arg-remote sync` → `arg-remote test -q` で
   Windows の試験 clone `E:\windsurf\arg-test\auto_radio_generator` に流す経路。手順は消さずに残すが、通常は使わない。
 - Mac で落ちる Windows 前提のテストは、テストのファイルを変えずに `tests/conftest.py` で skip する

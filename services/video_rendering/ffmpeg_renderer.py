@@ -355,8 +355,13 @@ class FfmpegRenderer(IVideoRenderer):
         fade_out_sec: float,
         total_duration_sec: float,
         chapters: list[ChapterMarker] | None = None,
+        premixed_audio: bool = False,
     ) -> list[str]:
-        """FFmpegコマンドを構築"""
+        """FFmpegコマンドを構築
+
+        premixed_audio=True (032): audio_file は音の仕上げ (固定利得のミックス・master) を
+        通した完成の音。BGM を入力に取らず、amix・loudnorm もしないでそのまま載せる。
+        """
         width, height = resolution.split('x')
 
         if chapters:
@@ -379,6 +384,7 @@ class FfmpegRenderer(IVideoRenderer):
         )
         
         # 音声ミックス → ラウドネスノーマライゼーション（YouTube推奨: -14 LUFS）
+        # (premixed_audio のときは使わない)
         audio_mix_filter = (
             "[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[mixed];"
             "[mixed]loudnorm=I=-14:TP=-1:LRA=11[aout]"
@@ -449,7 +455,10 @@ class FfmpegRenderer(IVideoRenderer):
         )
         
         # フィルター全体
-        filter_complex = f"{bgm_filter};{audio_mix_filter};{video_filter}"
+        if premixed_audio:
+            filter_complex = video_filter
+        else:
+            filter_complex = f"{bgm_filter};{audio_mix_filter};{video_filter}"
         
         # GPU加速設定の取得
         use_gpu = getattr(self.video_config, 'use_gpu', False)
@@ -474,27 +483,29 @@ class FfmpegRenderer(IVideoRenderer):
                 "-crf", "23",         # Constant Rate Factor
             ]
         
+        # 入力3: BGM（無限ループ）。仕上げ済みの音なら BGM は既に入っている
+        bgm_input = [] if premixed_audio else ["-stream_loop", "-1", "-i", str(bgm_file)]
+        audio_map = "1:a" if premixed_audio else "[aout]"
+
         cmd = [
             self.ffmpeg_path,
             "-y",  # 上書き確認なし
-            
+
             # 入力1: 背景画像（ループ）
             "-loop", "1",
             "-i", str(background_image),
-            
+
             # 入力2: メイン音声
             "-i", str(audio_file),
-            
-            # 入力3: BGM（無限ループ）
-            "-stream_loop", "-1",
-            "-i", str(bgm_file),
-            
+
+            *bgm_input,
+
             # フィルター
             "-filter_complex", filter_complex,
-            
+
             # 出力マッピング
             "-map", "[vout]",
-            "-map", "[aout]",
+            "-map", audio_map,
             
             # ビデオコーデック設定（GPU/CPU切り替え）
             "-c:v", video_codec,

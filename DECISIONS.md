@@ -241,3 +241,13 @@
 - 決定: `POST /prompt` の本文に `extra_data.sender = "radio"` を入れる。設定では替えない(2026-11-14 PM 指示)
 - 理由: b70 の ComfyUI は clipgen・forge-gen・ラジオの画像段が共有しており、列(`/queue`)・history で送り主を見分けたい。近く置く b70-gate もこの値で優先度と待ちの期限を決める
 - 却下案: config で替えられるようにする(要らない設定を増やし、本番へ配る変更が広がる)
+
+## 2026-12-05 Mac の書き出しの設定は mac_render.overlay.yaml に集め、radio_director が常に先頭に重ねる(ブリーフ 032)
+- 決定: `config/mac_render.overlay.yaml`(今は `video_renderer.use_gpu: false` だけ)を足す。Mac の書き出しは radio_director がこれを常に先頭に重ね、その後ろに `mac_audio.overlay.yaml` を重ねる前提にする。config.yaml の既定値(Windows の値)は変えない
+- 理由: 番組は Windows を使わなくなった(PM 12/5)が、Windows の既定値・テストは凍結のまま残す方針(031)。`use_gpu: true`(h264_nvenc)は Mac に無い GPU を要り、1 枚画像の経路に入ると ffmpeg が落ちる
+- 却下案: config.yaml の `use_gpu` を false に変える(Windows の既定値を変える)/ コードで OS を見て切り替える(設定で見えない分岐が増える)
+
+## 2026-12-05 1 枚画像の経路の音も、fixed_gain のときは AudioTrackRenderer で先に作って載せる(ブリーフ 032)
+- 決定: `mix.mode: fixed_gain` なら、場面無し・ジングル無しの `VideoTimeline` で `AudioTrackRenderer.render_audio_track` を呼んで音を作り、`_build_ffmpeg_command(premixed_audio=True)` で BGM の入力と amix・loudnorm を外してその音を載せる。amix のときのコマンドは変えない
+- 理由: 固定利得・Ozone の組み立て(測る・利得を決める・メインスレッドの Ozone・記録)を 1 か所に保てる。場面ありの経路と同じ音になる
+- 却下案: 1 枚画像の ffmpeg 1 本の filter_complex に固定利得の式を写す(Ozone は ffmpeg の中で回せないので master が通らず、組み立てが 2 か所に分かれる)
