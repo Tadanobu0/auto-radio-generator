@@ -1882,7 +1882,8 @@ def run_workflow_sync(
             dict か JSON ファイルのパス。作る場面（regen_scenes・使い回しの無い場面）にだけ効く（021）
         config_overlay: config.yaml に重ねる yaml のパス（例 "config/b70.overlay.yaml"。相対パスは
             ARG の直下から）。無ければ環境変数 ARG_CONFIG。ファイルが無い・壊れているときは
-            success=False で止まる（022）
+            success=False で止まる（022）。カンマ区切りの文字列かリストで複数を前から順に重ねられる
+            （例 "config/b70.overlay.yaml,config/mac_audio.overlay.yaml"。030）
         どれも、指定が無ければ今までどおりに動く。指定したファイル・フォルダが無い・読めない
         ときは、合成の前に success=False で止まる。
 

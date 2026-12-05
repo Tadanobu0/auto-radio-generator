@@ -457,6 +457,31 @@ def test_mac_overlay_turns_everything_on():
     assert v.bgm_volume == 0.15
 
 
+def test_multiple_overlays_stack_in_order(monkeypatch, tmp_path):
+    from core.models.config import load_config, resolve_config_overlays
+
+    monkeypatch.delenv("ARG_CONFIG", raising=False)
+    both = "config/b70.overlay.yaml,config/mac_audio.overlay.yaml"
+    for spec in (both, ["config/b70.overlay.yaml", "config/mac_audio.overlay.yaml"]):
+        cfg = load_config(ROOT, overlay=spec)
+        assert cfg.yaml.image_provider == "comfyui"            # b70
+        assert cfg.yaml.audio_synthesizer.voice_chain.enabled   # mac_audio
+    # 後ろが勝つ
+    later = tmp_path / "later.yaml"
+    later.write_text("video_renderer:\n  mix:\n    mode: amix\n  master:\n    enabled: false\n", encoding="utf-8")
+    cfg = load_config(ROOT, overlay=["config/mac_audio.overlay.yaml", str(later)])
+    assert cfg.yaml.video_renderer.mix.mode == "amix"
+    assert cfg.yaml.audio_synthesizer.turn_gaps.enabled
+    # 環境変数でもカンマ区切りが使える。1 つなら今までどおり
+    monkeypatch.setenv("ARG_CONFIG", both)
+    assert [p.name for p in resolve_config_overlays(ROOT)] == ["b70.overlay.yaml", "mac_audio.overlay.yaml"]
+    monkeypatch.setenv("ARG_CONFIG", "config/b70.overlay.yaml")
+    assert [p.name for p in resolve_config_overlays(ROOT)] == ["b70.overlay.yaml"]
+    # どれか 1 つでも無ければ止まる
+    with pytest.raises(FileNotFoundError):
+        load_config(ROOT, overlay="config/b70.overlay.yaml,config/nope.yaml")
+
+
 def test_master_requires_fixed_gain_mix():
     with pytest.raises(ValueError):
         VideoRendererConfig(master=AudioMasterConfig(enabled=True))

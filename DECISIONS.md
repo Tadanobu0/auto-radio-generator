@@ -1,5 +1,13 @@
 # DECISIONS
 
+## 2026-12-05 Mac での確かめで分かったことに合わせて直す(ブリーフ 030 の追加指示)
+- パラメータ名: overlay を pedalboard の実名(field-restore `scripts/lur_build.py` で 052 に使った名前と同じ)に直した。EQ のバンドの enable(`eq_component_b1_enable` / `b2_enable`)と Ozone の `dyneq_stereo_main_enable_1` は lur_build.py どおり入れる。値はブリーフ(052 の読み戻し)のまま。`izotope_params.py --check` で 59 個すべて読み戻しが一致
+- ずんだもんの発話ごとのならし: 052 の C は B の「ずんだもんの発話ごとの揺れを平均との差の半分だけ戻す(±2 dB まで)」を含んでいた(lur_build.py の UTT_SMOOTH / UTT_MAX_DB)。入れないと発話ごとの SD が 0.52 LU(052 は 0.32)で外れたので、`voice_chain.phrase_smooth: {main: 0.5}`・`phrase_smooth_max_db: 2.0` として入れた(めたんは 052 どおりならさない)。入れた後 0.28 / 0.31 LU
+- iZotope はメインスレッドで読み込む: 別スレッドで読むと pedalboard が "must be reloaded on the main thread" で止まる。Ozone の仕上げは `asyncio.to_thread` をやめてイベントループの上で回す(並んで走る映像トラックはその間少し待つ)。却下案: 読み込みだけメインで行い処理を別スレッドで `reset=False`(状態の持ち越しの扱いが 052 と変わる)
+- 遅れの残り: インパルスで測った分に加え、052 と同じく一番大きい 20 秒の窓の相互相関で残りを測って詰める。12/4 の回では残り 0 サンプルだった(保険として残す)
+- 複数の overlay: 書き出しが既に別の overlay を渡しているかは ~/arg-render 側からは分からなかった(radio_director は読めず、overlay を読んだ記録は処理ログに残らない)。`config_overlay` / `ARG_CONFIG` にカンマ区切りの文字列かリストを渡すと前から順に重ねる形を足した(1 つなら今までどおり)。却下案: mac_audio の中身を b70.overlay.yaml にまとめる(画像段と書き出しの設定が混ざる・028 の b70gate の一致の試験に響く)
+- 確かめの素材: verified_script(~/.cache)・reading_fixes(~/radio_director)は読めず、VOICEVOX も待ち受けていなかった。回のフォルダの `script_artifact.json` と、その回の `combined_audio.wav` を字幕の発話の区間で切って VOICEVOX の返事の代わりに流す形で組み直した(052 も元の声を素材にした)。新旧で同じジングルになるよう乱数の種を固定
+
 ## 2026-12-05 音の仕上げ(間の規則・話者ごとの iZotope・固定利得のミックス・Ozone)を設定で入れ、Mac は overlay 1 本で入にする(ブリーフ 030)
 - 決定: 4 つの設定を足し、どれも既定は切(今の動きのまま)。`audio_synthesizer.turn_gaps`(間の規則)・`audio_synthesizer.voice_chain`(話者ごとの Nectar 5 / Neutron 5)・`video_renderer.mix`(`mode: amix | fixed_gain`)・`video_renderer.master`(Ozone 12)。Mac で全部入にする値は `config/mac_audio.overlay.yaml` に置き、書き出しの `run_workflow_sync(config_overlay=...)` か `ARG_CONFIG` で重ねる(022 の仕組み)。間とミックスは iZotope と別の設定なので Windows でも入にでき、その経路の仕上げは今の loudnorm のまま。`master.enabled` は `mix.mode: fixed_gain` が無いと設定の読み込みで止める
 - 理由: ブリーフ 4 の「既存の重ね書きに合わせる」「Windows でも間とミックスは使える」。overlay なら Mac の checkout を書き換えずに入切でき、config.yaml の変更にも追従する

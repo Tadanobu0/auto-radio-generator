@@ -754,6 +754,28 @@ def resolve_config_overlay(
     return path
 
 
+def resolve_config_overlays(
+    project_root: Path, overlay=None, environ: Optional[dict] = None
+) -> list[Path]:
+    """重ねる yaml のパスの並び (030)。前から順に重ねる (後ろのほうが勝つ)。
+
+    overlay は 1 つのパス (今までどおり)・カンマ区切りの文字列 ("config/b70.overlay.yaml,config/mac_audio.overlay.yaml")・
+    パスのリストのどれか。無ければ環境変数 ARG_CONFIG (カンマ区切り可)。どれかが無ければ FileNotFoundError。
+    """
+    if isinstance(overlay, (list, tuple)):
+        items = [str(p) for p in overlay if str(p).strip()]
+        if not items:
+            return []
+    else:
+        env = os.environ if environ is None else environ
+        value = overlay if overlay not in (None, "") else (env.get(CONFIG_OVERLAY_ENV) or "").strip()
+        if not value:
+            return []
+        value = str(value)
+        items = [part.strip() for part in value.split(",") if part.strip()] if "," in value else [value]
+    return [resolve_config_overlay(project_root, item, environ={}) for item in items]
+
+
 def _load_overlay(path: Path) -> dict:
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -778,6 +800,7 @@ def load_config(
         project_root: プロジェクトルートディレクトリ
         config_file: YAML設定ファイル名
         overlay: config.yaml に重ねる yaml (022)。None なら環境変数 ARG_CONFIG。
+            カンマ区切りの文字列かリストなら前から順に重ねる (030)。
             どちらも無ければ今までどおり config.yaml だけ。指定したファイルが無い・
             壊れている・重ねた結果が設定として正しくないときは例外で止める
 
@@ -799,16 +822,20 @@ def load_config(
     
     # YAML設定を読み込み
     yaml_path = project_root / config_file
-    overlay_path = resolve_config_overlay(project_root, overlay)
-    if overlay_path is not None:
+    # 030: カンマ区切り・リストで複数を前から順に重ねられる (1 つなら今までどおり)
+    overlay_paths = resolve_config_overlays(project_root, overlay)
+    if overlay_paths:
         # 重ねる指定があるときは、読めなければ止める (既定の動きの WARNING + 既定値には落とさない)
         base = {}
         if yaml_path.exists():
             with open(yaml_path, "r", encoding="utf-8") as f:
                 base = yaml.safe_load(f) or {}
-        merged = deep_merge(base, _load_overlay(overlay_path))
+        merged = base
+        for overlay_path in overlay_paths:
+            merged = deep_merge(merged, _load_overlay(overlay_path))
         yaml_config = YamlConfig.model_validate(merged)
-        print(f"INFO: {yaml_path.name} に {overlay_path} を重ねて読みました ({CONFIG_OVERLAY_ENV})")
+        shown = ", ".join(str(p) for p in overlay_paths)
+        print(f"INFO: {yaml_path.name} に {shown} を重ねて読みました ({CONFIG_OVERLAY_ENV})")
     elif yaml_path.exists():
         try:
             with open(yaml_path, "r", encoding="utf-8") as f:

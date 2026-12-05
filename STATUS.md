@@ -2,12 +2,13 @@
 
 ## 音の仕上げ: 間の規則・話者ごとの iZotope・固定利得のミックス・Ozone(ブリーフ 030)— 2026-12-05 時点
 - ブランチ `pm/030` に実装済み。main へは未マージ。既定は全部切で、今の動きは変えない
-- 設定: `audio_synthesizer.turn_gaps`(間の規則、0.30 / 0.50 / 0.65 秒)・`audio_synthesizer.voice_chain`(話者ごとの Nectar 5 / Neutron 5)・`video_renderer.mix`(`amix` | `fixed_gain`)・`video_renderer.master`(Ozone 12。`fixed_gain` が要る)。Mac で全部入にする値は `config/mac_audio.overlay.yaml`(書き出しの `config_overlay` か `ARG_CONFIG` で重ねる)
-- コード: `services/audio_finishing/`(turn_gaps・loudness・fixed_mix・plugin_host・voice_chain・mastering)。VoicevoxClient は `_finish_phrases` → `_combine_audio_with_pauses(gaps_ms=...)`、AudioTrackRenderer は `mix.mode == fixed_gain` のとき `_render_fixed_gain`
-- 依存: `pedalboard>=0.9.0; sys_platform == "darwin"`
-- Mac 用の道具: `scripts/izotope_params.py`(パラメータの名前を出す・overlay の値が入るか確かめる)・`scripts/audio_finish_rebuild.py`(台本から音だけ組み直す)・`scripts/audio_finish_measure.py`(ラウドネス・話者差・SD・間・字幕のずれ)
-- パラメータの名前は 052 の表記からの見立てで**未確認**。Mac で `izotope_params.py --check` を流して合わせる
-- テスト: `tests/test_audio_finish_030.py` を追加。このジョブではテスト・python のコマンドが許可されず**未実行**。12/4 の回の組み直しも未実施(素材のフォルダを読めなかった)
+- 設定: `audio_synthesizer.turn_gaps`(間の規則、0.30 / 0.50 / 0.65 秒)・`audio_synthesizer.voice_chain`(話者ごとの Nectar 5 / Neutron 5、ずんだもんの発話ごとのならし `phrase_smooth`)・`video_renderer.mix`(`amix` | `fixed_gain`)・`video_renderer.master`(Ozone 12。`fixed_gain` が要る)。Mac で全部入にする値は `config/mac_audio.overlay.yaml`
+- overlay は `config_overlay` / `ARG_CONFIG` にカンマ区切りかリストで複数重ねられる(1 つなら今までどおり)。本番で入にするには radio_director の書き出しの `run_workflow_sync` に `config/mac_audio.overlay.yaml` を足す(別ジョブ)
+- コード: `services/audio_finishing/`(turn_gaps・loudness・fixed_mix・plugin_host・voice_chain・mastering)。VoicevoxClient は `_finish_phrases` → `_combine_audio_with_pauses(gaps_ms=...)`、AudioTrackRenderer は `mix.mode == fixed_gain` のとき `_render_fixed_gain`(Ozone はメインスレッドで回す)
+- 依存: `pedalboard>=0.9.0; sys_platform == "darwin"`(試験用 venv は 0.9.26)
+- Mac 用の道具: `scripts/izotope_params.py`(名前の一覧・`--check`)・`scripts/audio_finish_rebuild.py`(音だけ組み直す。前の回の声の再生も可)・`scripts/audio_finish_measure.py`
+- 確かめ(Mac、2026-12-05): `izotope_params.py --check` で 59 個一致。12/4 の回を前の回の声の再生で組み直し、-14.0 LUFS・TP -1.1 dBTP(AAC)・話者差 0.0 LU・SD 0.28 / 0.31 LU・26.4 秒短い・元の声とのずれ最大 4.9 ms(字幕の 10 ms の刻みの内)。処理 約 2 分(声のチェーン 44 秒・ミックスと Ozone 62 秒)
+- テスト: `/Users/tada/.venvs/arg-test/bin/python -m pytest -q` で 1140 passed・30 skipped・1 failed。落ちた 1 件(`test_subtitle_invariants_real_scripts` の hugging-face)は Meiryo の無い venv で字幕の幅が概算になるためで、030 の変更(字幕の折り返し・fixtures は触っていない)とは関係ない
 
 ## 場面画像・サムネイル背景のメーカーのロゴを弱める(ブリーフ 029)— 2026-11-19 時点
 - ブランチ `pm/029` に実装済み。main へは未マージ。効き目は merge・deploy 後の候補 9 枚で見る

@@ -10,6 +10,13 @@
     # 比べる元 (今の作り) も同じ形で作るなら overlay を付けない:
     python scripts/audio_finish_rebuild.py --verified-script ... --out /tmp/arg030_rebuild_old --no-overlay
 
+    # verified_script が無く、VOICEVOX も使わないとき (030 の確かめはこの形): 回のフォルダの
+    # script_artifact.json と、その回の声を字幕の発話の区間で切って VOICEVOX の返事の代わりに使う
+    python scripts/audio_finish_rebuild.py \
+        --verified-script <回>/script_artifact.json --out /tmp/arg030_new \
+        --replay-voice <回>/audio/combined_audio.wav --replay-ass <回>/audio/subtitles.ass \
+        --bgm-volume 0.05 --fade-sec 5 --bgm "<本番の BGM>" --jingles-dir ~/arg-render/assets/jingles
+
 出力 (--out の下): audio/combined_audio.wav・subtitles.ass・turn_gaps_report.json・
 voice_chain_report.json・audio_mix_report.json、audio_track.wav、audio.m4a (mux と同じ AAC 192k)、
 timings.json (段ごとの秒)。元の回のフォルダには何も書かない。
