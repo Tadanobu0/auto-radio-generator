@@ -518,6 +518,18 @@ audio_synthesizer:
   # フレーズ間の無音時間（ミリ秒）
   pause_between_phrases_ms: 500   # 会話の間（500ms推奨）
 
+  # 発話の間を中身で決める (030)。false なら上の pause_between_phrases_ms のまま。
+  # 秒は「声の尻から次の声の頭」まで。VOICEVOX の前後の無音は発話ごとに測って差し引く。
+  # 章の切れ目・頭 2 秒・末尾 5 秒・ジングルは変えない。Windows でも使える
+  turn_gaps:
+    enabled: false
+    quick_sec: 0.30          # 話者交代で、前が問いかけ (？/?) か次が相づち・反応で始まる
+    normal_sec: 0.50         # 話者交代のほか
+    same_speaker_sec: 0.65   # 同じ話者が続く
+  # 話者ごとの声の仕上げ (030、iZotope。Mac だけ)。値は config/mac_audio.overlay.yaml
+  voice_chain:
+    enabled: false
+
 # -----------------------------------------------------------------------------
 # 動画生成設定（FFmpeg）
 # -----------------------------------------------------------------------------
@@ -542,6 +554,17 @@ video_renderer:
   # BGMダッキング設定（ジングル再生中のBGM抑制）
   enable_bgm_ducking: true   # ジングル再生中のBGM抑制を有効化
   bgm_ducking_level: 0.04    # ダッキング時のBGM音量（通常の約1/4、-12dB相当）
+
+  # 声・BGM・ジングルの混ぜ方 (030)。"amix" = 今までどおり (amix の自動の割り算 + loudnorm)
+  # "fixed_gain" = 声を基準に、BGM・ジングルをファイルの統合ラウドネスから決めた利得で足す
+  # (bgm_volume は使わず、ダッキングの倍率 bgm_ducking_level / bgm_volume だけ使う)。Windows でも使える
+  mix:
+    mode: "amix"
+    bgm_rel_voice_lu: -14.29   # BGM を声より何 LU 下げるか (052 の実測: 今の mp4 の BGM)
+    jingle_rel_voice_lu: -3.0  # ジングルを声より何 LU 下げるか
+  # ミックスの仕上げ (030、Ozone 12。Mac だけ)。false なら loudnorm。値は config/mac_audio.overlay.yaml
+  master:
+    enabled: false
   
   # セグメント単位の背景画像切り替え設定
   background_mode: "dynamic"  # "static": ローカルアセット選択 | "dynamic": FLUX.1動的生成

@@ -8,6 +8,35 @@
 - 決定(このジョブ): Mac で落ちた 1 件(`test_no_line_starts_with_particle_or_bound_word[20260714_hugging-face]`)は「Mac の環境の違い」とし、conftest の `MEIRYO_ONLY_NODEIDS` で、既存の needs_font と同じ条件(`find_subtitle_font()` が None)のときだけ skip する。代わりに `tests/test_subtitle_invariants_biz_031.py` で、同じ実台本を Mac の本番の字体 BIZ UDPGothic で確かめる(50 件とも通る)
 - 理由: 既存テストは Meiryo・ffmpeg が無ければ自分で skip する形がほとんどで、Mac で落ちたのは 1 件だけ(1074 passed / 1 failed / 30 skipped)。原因は Meiryo が無いときの概算幅(英数字を 0.9em と広めに見積もる)で「「LFM2.5-1.2B-JP-202606」という」が「いう」を前に繋げる上限(行幅の 3/4)を超えたこと。Meiryo(Windows)・BIZ UDPGothic(Mac の本番)では起きず、本番の字幕に出る不具合ではない。元のテストも描画幅のテストは Meiryo が無ければ skip する作りで、この 1 件だけが印から漏れていた
 - 却下案: WINDOWS_ONLY_NODEIDS に入れる(Windows 固有ではなく字体の有無の問題。PM の指示で Windows でしか通らない物だけを入れる)/ estimate_width を実物に近づける(概算は「広めに見積もる」設計で、使うのは字体が無いときだけ。本番の動きの変更になる)/ 落ちたまま一覧にだけ残す(ジョブが毎回 1 failed を見分けることになる)/ pytest.ini の markers に足す(conftest の pytest_configure で足せば既存ファイルを変えずに済む)
+## 2026-12-05 Mac での確かめで分かったことに合わせて直す(ブリーフ 030 の追加指示)
+- パラメータ名: overlay を pedalboard の実名(field-restore `scripts/lur_build.py` で 052 に使った名前と同じ)に直した。EQ のバンドの enable(`eq_component_b1_enable` / `b2_enable`)と Ozone の `dyneq_stereo_main_enable_1` は lur_build.py どおり入れる。値はブリーフ(052 の読み戻し)のまま。`izotope_params.py --check` で 59 個すべて読み戻しが一致
+- ずんだもんの発話ごとのならし: 052 の C は B の「ずんだもんの発話ごとの揺れを平均との差の半分だけ戻す(±2 dB まで)」を含んでいた(lur_build.py の UTT_SMOOTH / UTT_MAX_DB)。入れないと発話ごとの SD が 0.52 LU(052 は 0.32)で外れたので、`voice_chain.phrase_smooth: {main: 0.5}`・`phrase_smooth_max_db: 2.0` として入れた(めたんは 052 どおりならさない)。入れた後 0.28 / 0.31 LU
+- iZotope はメインスレッドで読み込む: 別スレッドで読むと pedalboard が "must be reloaded on the main thread" で止まる。Ozone の仕上げは `asyncio.to_thread` をやめてイベントループの上で回す(並んで走る映像トラックはその間少し待つ)。却下案: 読み込みだけメインで行い処理を別スレッドで `reset=False`(状態の持ち越しの扱いが 052 と変わる)
+- 遅れの残り: インパルスで測った分に加え、052 と同じく一番大きい 20 秒の窓の相互相関で残りを測って詰める。12/4 の回では残り 0 サンプルだった(保険として残す)
+- 複数の overlay: 書き出しが既に別の overlay を渡しているかは ~/arg-render 側からは分からなかった(radio_director は読めず、overlay を読んだ記録は処理ログに残らない)。`config_overlay` / `ARG_CONFIG` にカンマ区切りの文字列かリストを渡すと前から順に重ねる形を足した(1 つなら今までどおり)。却下案: mac_audio の中身を b70.overlay.yaml にまとめる(画像段と書き出しの設定が混ざる・028 の b70gate の一致の試験に響く)
+- 確かめの素材: verified_script(~/.cache)・reading_fixes(~/radio_director)は読めず、VOICEVOX も待ち受けていなかった。回のフォルダの `script_artifact.json` と、その回の `combined_audio.wav` を字幕の発話の区間で切って VOICEVOX の返事の代わりに流す形で組み直した(052 も元の声を素材にした)。新旧で同じジングルになるよう乱数の種を固定
+
+## 2026-12-05 音の仕上げ(間の規則・話者ごとの iZotope・固定利得のミックス・Ozone)を設定で入れ、Mac は overlay 1 本で入にする(ブリーフ 030)
+- 決定: 4 つの設定を足し、どれも既定は切(今の動きのまま)。`audio_synthesizer.turn_gaps`(間の規則)・`audio_synthesizer.voice_chain`(話者ごとの Nectar 5 / Neutron 5)・`video_renderer.mix`(`mode: amix | fixed_gain`)・`video_renderer.master`(Ozone 12)。Mac で全部入にする値は `config/mac_audio.overlay.yaml` に置き、書き出しの `run_workflow_sync(config_overlay=...)` か `ARG_CONFIG` で重ねる(022 の仕組み)。間とミックスは iZotope と別の設定なので Windows でも入にでき、その経路の仕上げは今の loudnorm のまま。`master.enabled` は `mix.mode: fixed_gain` が無いと設定の読み込みで止める
+- 理由: ブリーフ 4 の「既存の重ね書きに合わせる」「Windows でも間とミックスは使える」。overlay なら Mac の checkout を書き換えずに入切でき、config.yaml の変更にも追従する
+- 却下案: 環境変数 1 つで全部入切(綴りの誤りで黙って切に戻る)/ OS を見て自動で入(Mac でも試験や比較で切りたい)/ b70.overlay.yaml に足す(画像段の設定と混ざり、028 の b70gate との一致の試験にも響く)
+
+## 2026-12-05 間の「VOICEVOX の前後の無音」は発話ごとに測って差し引く(ブリーフ 030)
+- 決定: 発話の wav の頭と尻の無音を pydub の `detect_leading_silence`(-50 dBFS・5 ms、片側 400 ms まで)で発話ごとに測り、挟む無音 = 目標(0.30 / 0.50 / 0.65 秒)− 前の尻 − 次の頭(0 未満は 0)。章の切れ目(セグメントの最後の発話の後)は今の 500 ms のまま。発話の長さは尻に 1 ms 未満の無音を足して整数 ms にそろえ、字幕・チャプター・場面の時刻が音の位置と一致するようにした
+- 理由: このジョブの権限では VOICEVOX も 12/4 の素材も触れず、固定値を実測で決められなかった。発話ごとに測れば、audio_query の prePhonemeLength / postPhonemeLength(既定 0.1 秒)や声の立ち上がりの違いに左右されず、052 と同じ「声の尻から次の声の頭」を目標にできる。今の 500 ms で約 0.70 秒という 052 の実測とも合う(0.1 + 0.5 + 0.1)
+- 却下案: 固定で 200 ms 引く(VOICEVOX の設定や話者で前後の無音が変わるとずれる)/ audio_query の値から引く(声の立ち上がりの弱い子音の分が入らない)
+- 相づち・反応の語: ブリーフの語(うん・ええ・はい・なるほど・そう・へえ・えっ・あ・おお・たしかに・ちょっと待って・でも・いや)に、表記ゆれの「へぇ・おー・確かに」を足した。1 文字の「あ」は直後が区切り・っ・ー のときだけ(「ありがとう」「あの」を外す)。「そういえば・そういう・そうした・そうして・そうすると・そうなると・でもって」は反応とみなさない(話題の切り替え・接続)。語は config で変えられる
+
+## 2026-12-05 話者ごとのチェーンは、話者の声だけを時間どおりに並べた音に通して発話の区間を切り戻す(ブリーフ 030)
+- 決定: ブリーフの勧めどおり。話者ごとに番組の時間どおり(新しい間で並べた位置)にその話者の発話だけを置いた音を作り、-20 LUFS にそろえてチェーンに通し、チェーンの後に話者ごとの利得で -20 LUFS に戻してから、発話ごとに元の区間(同じ frames 数)を切り戻して差し替える。VOICEVOX にはチェーンが入のときだけ 48 kHz で書き出させる。遅れはインパルスを通して出てくる位置を測って詰め、長さは変えない。プラグイン・パラメータが読めない・値が読み戻しと合わないときは止める
+- 理由: 発話ごとに通すとコンプレッサー・Vocal Stabilizer の状態が発話ごとに途切れる(052 はこの形で数値を出した)。切り戻しなら発話の長さが変わらず、字幕の時刻がずれない
+- 却下案: 発話ごとにかける(状態が途切れる)/ 組み上がった声をまとめて 1 本で通す(話者別のチェーンにならない)/ 24 kHz のまま通す(iZotope の想定外の周波数)
+
+## 2026-12-05 固定利得のミックスは、BGM・ジングルの利得をファイルの統合ラウドネスの比で決める(ブリーフ 030)
+- 決定: 声(combined_audio.wav)・BGM のファイル・ジングルのファイルを ffmpeg の ebur128 で測り、BGM = 声 − 14.29 LU、ジングル = 声 − 3 LU になる利得で足す(`amix ... normalize=0`)。ジングル中の BGM のダッキングは今の倍率(`bgm_ducking_level / bgm_volume`、本番は 0.04 / 0.05 = 0.8)、フェードもそのまま。Ozone のときはミックスを f32 で書き、-15 LUFS にそろえてから Dynamic EQ → Maximizer。AAC(192k)にして測り、-14 ± 0.5 LUFS・TP -1.0 dBTP 以下から外れたら Maximizer の input gain(ずれの分)と天井(TP の超過 + 0.1 dB)を 1 回だけ合わせ直す。それでも外れたら WARNING と `audio_mix_report.json` に残して続ける
+- 理由: ブリーフが BGM を中央値の dB とラウドネスの LU の両方で示し、ジングルは統合ラウドネスで合わせるとしたので、BGM もラウドネスの比にそろえた。天井を下げる形にしたのは、Maximizer の後ろに別のリミッターを足すより段が増えないため(052 の「軽いリミッター」の代わり。足りなければ段を足す)
+- 却下案: bgm_volume を 0.05 のまま(052 で今より 4.7 dB 小さくなると分かっている)/ 外れたら止める(本番の最後で落ちる)/ amix の後に volume=N を掛けて割り算を戻す(ジングルが終わると割り直されるので戻らない)
+- 依存: `pedalboard>=0.9.0; sys_platform == "darwin"` を requirements.txt に足した。Mac の書き出しは起動時に requirements の変化を見て入れる。Windows は環境マーカーで入れず、pedalboard はチェーンの関数の中でだけ import する(試験で確かめる)。`amix` の `normalize` は ffmpeg 4.4 以降が要る(Windows で mix を入にするときは版を確かめる)
 
 ## 2026-11-19 前置きでロゴを名指しで禁じ、LLM のブランド名は 1 回やり直し → 一般名に置き換える(ブリーフ 029)
 - 決定: `SEGMENT_PROMPT_PREFIX` の「labels, 」の後に「no logos, brand marks or emblems, 」、末尾の機器の表面に「with blank lids and backs」を足す(134 → 194 字)。ブランド名(apple 等)は前置きに入れない。LLM の場面プロンプトの検査にブランド名(MacBook / iPhone / iPad / Samsung / Google / Sony 等。Apple・Galaxy・Pixel は大文字か機器の語が続くときだけ)とロゴの語(logo / emblem / trademark / branded / brand name・mark)を足し、出たら 1 回やり直し、直らなければ一般名へ置き換え + ロゴの句を削除して使う

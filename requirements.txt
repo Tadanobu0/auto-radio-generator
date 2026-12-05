@@ -17,6 +17,8 @@ anthropic>=0.18.0        # Anthropic API (台本生成・Claude 3.5 Sonnet)
 # Audio Processing
 pydub>=0.25.1            # 音声ファイル操作
 numpy>=1.24.0            # 音声データ処理
+# iZotope (VST3) の声の仕上げ・Ozone の仕上げ (030)。Mac だけ。Windows では入れず import もしない
+pedalboard>=0.9.0; sys_platform == "darwin"
 
 # Image Processing
 Pillow>=10.0.0           # サムネイル生成

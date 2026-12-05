@@ -223,12 +223,20 @@ class VoicevoxClient(IAudioSynthesizer):
         
         # セグメント間ポーズを計算
         segment_pauses = self._calculate_segment_pauses(segments)
-        
+
+        # 発話の間を中身で決める・話者ごとの声の仕上げ (030)。どちらも既定は切で、今までどおり
+        phrase_data, gaps_ms = self._finish_phrases(phrase_data, pause_ms, segment_pauses, segments, output_dir)
+
         # 音声を結合（セグメント間にポーズを挿入し、タイムスタンプを調整）
         console.print("[cyan]音声ファイルを結合中...[/cyan]")
-        combined_audio, adjusted_phrase_data = self._combine_audio_with_pauses(
-            phrase_data, pause_ms, segment_pauses, segments
-        )
+        if gaps_ms is not None:
+            combined_audio, adjusted_phrase_data = self._combine_audio_with_pauses(
+                phrase_data, pause_ms, segment_pauses, segments, gaps_ms=gaps_ms
+            )
+        else:
+            combined_audio, adjusted_phrase_data = self._combine_audio_with_pauses(
+                phrase_data, pause_ms, segment_pauses, segments
+            )
         
         # 冒頭と末尾に無音を追加（演出強化）
         console.print("[cyan]冒頭・末尾に無音を追加中...[/cyan]")
@@ -294,7 +302,11 @@ class VoicevoxClient(IAudioSynthesizer):
         query["pitchScale"] = self.audio_config.pitch_scale
         query["intonationScale"] = self.audio_config.intonation_scale
         query["volumeScale"] = self.audio_config.volume_scale
-        
+        # 声の仕上げ (030) が入のときだけ、チェーンの周波数で書き出させる (既定の 24 kHz は iZotope の想定外)
+        voice_chain = getattr(self.audio_config, "voice_chain", None)
+        if voice_chain is not None and getattr(voice_chain, "enabled", False):
+            query["outputSamplingRate"] = int(voice_chain.sample_rate)
+
         # 音声を合成
         synthesis_response = await client.post(
             f"{self.base_url}/synthesis",
@@ -360,24 +372,161 @@ class VoicevoxClient(IAudioSynthesizer):
         
         return pauses
     
+    def _finish_phrases(
+        self,
+        phrase_data: list,
+        pause_ms: int,
+        segment_pauses: list,
+        segments: Optional[list],
+        output_dir: Path,
+    ) -> tuple[list, Optional[list[int]]]:
+        """発話の間の規則と話者ごとの声の仕上げ (030)。
+
+        Returns:
+            (phrase_data, gaps_ms)。gaps_ms は phrase i と i+1 の間に挟む無音 (ms)。
+            間の規則が切なら None (今までどおり pause_ms)。
+        """
+        import json
+
+        from services.audio_finishing.turn_gaps import (
+            build_layout,
+            exact_len_ms,
+            pad_to_whole_ms,
+            plan_turn_gaps,
+        )
+
+        audio_config = getattr(self, "audio_config", None)
+        turn_cfg = getattr(audio_config, "turn_gaps", None)
+        chain_cfg = getattr(audio_config, "voice_chain", None)
+        use_gaps = bool(turn_cfg is not None and getattr(turn_cfg, "enabled", False))
+        use_chain = bool(chain_cfg is not None and getattr(chain_cfg, "enabled", False))
+        if not phrase_data or not (use_gaps or use_chain):
+            return phrase_data, None
+
+        gaps_ms: Optional[list[int]] = None
+        if use_gaps:
+            # 長さをちょうど整数 ms にそろえる (時刻の積み上げと音の位置をずらさない。足すのは尻の 1 ms 未満)
+            phrase_data = [(pad_to_whole_ms(item[0]),) + tuple(item[1:]) for item in phrase_data]
+            plans = plan_turn_gaps(phrase_data, turn_cfg)
+            gaps_ms = [p.inserted_ms for p in plans]
+            durations = [exact_len_ms(item[0]) for item in phrase_data]
+            layout = build_layout(durations, gaps_ms, segments, segment_pauses, pause_ms)
+            chapter_end = {it.phrase_index for it in layout if it.chapter_end}
+            counts: dict[str, int] = {}
+            saved_ms = 0
+            rows = []
+            for p in plans:
+                kind = "chapter" if p.index in chapter_end else p.kind
+                counts[kind] = counts.get(kind, 0) + 1
+                if kind != "chapter":
+                    saved_ms += int(pause_ms) - p.inserted_ms
+                rows.append({
+                    "after_phrase": p.index, "kind": kind, "target_ms": p.target_ms,
+                    "trail_ms": p.trail_ms, "lead_ms": p.lead_ms,
+                    "inserted_ms": int(pause_ms) if kind == "chapter" else p.inserted_ms,
+                })
+            console.print(
+                f"[cyan]発話の間 (030): {counts} / 今の {pause_ms}ms 固定より {saved_ms / 1000:.1f} 秒短い[/cyan]"
+            )
+            try:
+                (output_dir / "turn_gaps_report.json").write_text(
+                    json.dumps({"counts": counts, "saved_sec": round(saved_ms / 1000, 2), "gaps": rows},
+                               ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+            except Exception as e:  # 記録が書けなくても音は作れる
+                console.print(f"[yellow]turn_gaps_report.json を書けない: {e}[/yellow]")
+
+        if use_chain:
+            from services.audio_finishing.voice_chain import apply_voice_chain
+
+            durations = [exact_len_ms(item[0]) for item in phrase_data]
+            layout = build_layout(durations, gaps_ms, segments, segment_pauses, pause_ms)
+            starts: dict[int, int] = {it.phrase_index: it.start_ms for it in layout}
+            # 組み立てに入らない発話 (セグメントの turn より多い分) は最後の後ろに並べる
+            t = (layout[-1].end_ms + layout[-1].silence_after_ms) if layout else 0
+            starts_ms = []
+            for i, d in enumerate(durations):
+                if i not in starts:
+                    starts[i] = t
+                    t += d + int(pause_ms)
+                starts_ms.append(starts[i])
+            console.print("[cyan]声の仕上げ (030、iZotope) を話者ごとにかけています...[/cyan]")
+            phrase_data, chain_report = apply_voice_chain(phrase_data, starts_ms, chain_cfg, work_dir=output_dir)
+            try:
+                (output_dir / "voice_chain_report.json").write_text(
+                    json.dumps(chain_report, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+                )
+            except Exception as e:
+                console.print(f"[yellow]voice_chain_report.json を書けない: {e}[/yellow]")
+            for role, r in chain_report.get("roles", {}).items():
+                console.print(
+                    f"[dim]  {role}: {r['measured_before_lufs']} LUFS → チェーン後 {r['measured_after_chain_lufs']} LUFS"
+                    f" → {chain_cfg.output_lufs} LUFS (遅れ {r['latency_samples']} + 残り {r.get('residual_lag_samples', 0)}"
+                    f" samples, {r['seconds']} 秒)[/dim]"
+                )
+
+        return phrase_data, gaps_ms
+
+    def _combine_with_layout(
+        self,
+        phrase_data: list,
+        pause_ms: int,
+        segment_pauses: list,
+        segments: Optional[list],
+        gaps_ms: list[int],
+    ) -> tuple[AudioSegment, list]:
+        """発話ごとに決めた間で並べる (030)。時刻は build_layout のとおりで、音の位置と一致する。"""
+        from services.audio_finishing.turn_gaps import build_layout, exact_len_ms
+
+        if not phrase_data:
+            return AudioSegment.silent(duration=1000), []
+        first = phrase_data[0][0]
+        fr, sw, ch = first.frame_rate, first.sample_width, first.channels
+        audios = []
+        for item in phrase_data:
+            a = item[0]
+            if (a.frame_rate, a.sample_width, a.channels) != (fr, sw, ch):
+                a = a.set_frame_rate(fr).set_sample_width(sw).set_channels(ch)
+            audios.append(a)
+        durations = [exact_len_ms(a) for a in audios]
+        layout = build_layout(durations, gaps_ms, segments, segment_pauses, pause_ms)
+
+        parts: list[bytes] = []
+        adjusted = []
+        for it in layout:
+            a = audios[it.phrase_index]
+            _, _, _, text, speaker = phrase_data[it.phrase_index]
+            parts.append(a.raw_data)
+            if it.silence_after_ms > 0:
+                parts.append(b"\x00" * (int(round(it.silence_after_ms * fr / 1000)) * sw * ch))
+            adjusted.append((a, it.start_ms, it.end_ms, text, speaker))
+        combined = first._spawn(b"".join(parts))
+        return combined, adjusted
+
     def _combine_audio_with_pauses(
         self,
         phrase_data: list,
         pause_ms: int,
         segment_pauses: list[tuple[float, Optional[Path], Optional[float]]],
-        segments: Optional[list]
+        segments: Optional[list],
+        gaps_ms: Optional[list[int]] = None,
     ) -> tuple[AudioSegment, list]:
         """Combine audio with dynamic segment pauses and adjust phrase timestamps
-        
+
         Args:
             phrase_data: List of (audio_segment, start_ms, end_ms, text, speaker) tuples
             pause_ms: Pause between individual phrases (250ms)
             segment_pauses: List of (pause_sec, jingle_path, jingle_duration) indexed by segment position
             segments: List of ScriptSegment objects
-        
+            gaps_ms: 発話の間の規則 (030) で決めた、phrase i と i+1 の間の無音 (ms)。
+                None なら今までどおりどこも pause_ms
+
         Returns:
             tuple: (combined_audio, adjusted_phrase_data with offset timestamps)
         """
+        if gaps_ms is not None:
+            return self._combine_with_layout(phrase_data, pause_ms, segment_pauses, segments, gaps_ms)
         if not phrase_data:
             return AudioSegment.silent(duration=1000), []
         
