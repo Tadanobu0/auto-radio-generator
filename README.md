@@ -437,6 +437,40 @@ YouTube への自動アップロード機能を使う場合、プロジェクト
 
 ## 🧪 開発・テスト (Development & Testing)
 
+### テストは Mac で流す / Windows の経路は凍結(2026-12-05、ブリーフ 031)
+
+- 番組の工程から Windows の役割を外した(PM 決裁 2026-12-05)。テストは **Mac** で流す。
+  書き出し・アップロードは Mac の `~/arg-render`、画像は B70 の ComfyUI。
+- 流し方: リポジトリ(worktree)の直下で、試験専用の venv の Python を使う(PM 判断 2026-12-05)
+  ```bash
+  /Users/tada/.venvs/arg-test/bin/python -m pytest -q -rf
+  ```
+  - venv: `/Users/tada/.venvs/arg-test`(Python 3.12、`requirements.txt` + pytest・pytest-mock)。
+    本番の書き出しの環境(~/arg-render)とは別。作り直しは cc-bridge 側(`cc-bridge/arg-test-venv`)
+  - `requirements.txt` を変えたら: `uv pip install --python /Users/tada/.venvs/arg-test/bin/python -r requirements.txt`
+  - 試しエンコードは `-m encode_trial` を付けたときだけ流れる(NVENC の分は Mac では通らない)
+  - Mac の ffmpeg は Homebrew の `/opt/homebrew/bin/ffmpeg`。本物の BIZ UDPGothic は `~/radio-fonts`
+    (`ARG_TEST_FONT_DIR` で替えられる)
+  - 2026-12-05 時点の件数: 1124 passed / 31 skipped / 0 failed(skip は試しエンコード 8 件と Meiryo が要る 23 件)
+- **main への取り込みは「Windows 本番への配備」ではない。** Windows 本番(`E:\windsurf\auto_radio_generator`)は
+  番組では使わない予備(merge の後の Windows への deploy は cc-bridge 側で外した)。
+- **main に入ると、次の書き出しから Mac の本番に効く。** cc-bridge の merge の直後に、Mac の `~/arg-render` が
+  その取り込みのコミットに checkout される(2026-11 の取り込み 12 回とも数秒〜4 分後)。
+  依存(`requirements.txt`)の入れ直しまでされるかは未確認なので、依存を変えた取り込みは書き出しの前に確かめる。
+- Windows 向けの予備の経路(`C:/Windows/Fonts` の Meiryo、`ffmpeg.exe` の探索、`_escape_windows_path`、
+  NVENC など)は**コードに残したまま凍結**する(消さない・作り込まない)。
+- **arg-remote(凍結・予備)**: `~/cc-bridge/bin/arg-remote sync` → `arg-remote test -q` で
+  Windows の試験 clone `E:\windsurf\arg-test\auto_radio_generator` に流す経路。手順は消さずに残すが、通常は使わない。
+- Mac で落ちる Windows 前提のテストは、テストのファイルを変えずに `tests/conftest.py` で skip する
+  (`@pytest.mark.windows_only` の印か、`WINDOWS_ONLY_NODEIDS` に nodeid を足す。
+  `ARG_TEST_RUN_WINDOWS_ONLY=1` で skip を外せる)。本当の不具合は足さずに直す。
+  Meiryo の実測の幅でしか成り立たない既存テストは `MEIRYO_ONLY_NODEIDS` に足し、字幕の字体が無い環境で skip する。
+  Mac の本番の字体での確かめは `tests/test_subtitle_invariants_biz_031.py`。
+- `tests/conftest.py` は、書き出し用の環境変数(`ARG_FONT_DIR` `ARG_CONFIG` `ARG_NO_UPLOAD` など)を
+  テストの最初に外す。書き出しの端末から流しても本番の設定がテストに漏れない。
+- Meiryo の無い Mac では、Meiryo の描画幅・ffmpeg で字を描くテストは元から skip される
+  (Windows より skip が多い)。本物の BIZ UDPGothic のテストは `ARG_TEST_FONT_DIR` か `~/radio-fonts` があれば流れる。
+
 ### 手動テスト
 
 プロジェクトルートで以下を実行すると、単体テストを手動実行できます。
