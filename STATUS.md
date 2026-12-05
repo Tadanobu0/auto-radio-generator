@@ -3,9 +3,12 @@
 ## テストは Mac で流す・Windows の経路は凍結(ブリーフ 031、PM 決裁 2026-12-05)— 2026-12-05 時点
 - ブランチ `pm/031` に足し物を入れた。main へは未マージ。詳細は `.pm/reports/031.md`
 - 方針: テストは Mac で流し、ジョブが自分でテストまで済ませる。main への取り込みは Windows 本番への配備ではない。Windows の経路(arg-remote・試験 clone・Windows 向けのコード)は凍結(予備)。消さない
-- `tests/conftest.py` に追記: 書き出し用の環境変数(ARG_FONT_DIR など 8 個)を最初に外す / `windows_only` の印と `WINDOWS_ONLY_NODEIDS`(今は空)で Windows 以外では skip / `ARG_TEST_RUN_WINDOWS_ONLY=1` で外す。既存のテストのファイルは変えていない
-- README・CLAUDE.md に「テストは Mac で流す。Windows の経路は凍結(予備)」を書いた。arg-remote の手順は消さずに凍結と書いた
-- テスト: **未実行**。このジョブでは pytest・python・uv のコマンドが許可されなかった。worktree の外(~/arg-render・radio_director・arg-remote の中身)も読めなかった。参考: radio_director-054 での PM の Mac 実行は 912 passed / 1 failed(既知の hugging-face)/ 30 skipped(2026-11-01 ごろ)
+- テストの流し方(PM 判断 D1 = A): `/Users/tada/.venvs/arg-test/bin/python -m pytest -q -rf`(試験専用の venv、Python 3.12)
+- `tests/conftest.py` に追記: 書き出し用の環境変数(ARG_FONT_DIR など 8 個)を最初に外す / `windows_only` の印と `WINDOWS_ONLY_NODEIDS`(空)で Windows 以外では skip / `MEIRYO_ONLY_NODEIDS`(1 件)は字幕の字体が無い環境で skip / `ARG_TEST_RUN_WINDOWS_ONLY=1` で外す。既存のテストのファイルは変えていない
+- `tests/test_subtitle_invariants_biz_031.py` を新規(50 件): 実台本 10 本の字幕の不変条件を Mac の本番の字体 BIZ UDPGothic で確かめる
+- Mac の結果: 足す前 1074 passed / 1 failed / 30 skipped → 足した後 **1124 passed / 31 skipped / 0 failed**。落ちていたのは hugging-face の回の「行頭に いう」の 1 件で、Meiryo が無いときの概算幅でだけ起きる(Mac の環境の違い。BIZ UDPGothic では起きない)。Windows でしか通らない物・本当の不具合は 0 件
+- 取り込みの後: cc-bridge の merge の直後に ~/arg-render がその取り込みコミットに checkout される(11 月の 12 回とも数秒〜4 分後)。main に入れば次の書き出しから Mac の本番に効く。依存の入れ直しまでするかは未確認。Windows への deploy は cc-bridge 側で外した(cc-bridge-299)
+- README・CLAUDE.md に「テストは Mac で流す。Windows の経路は凍結(予備)」と venv・流し方を書いた。arg-remote の手順は消さずに凍結と書いた
 - 以下の節の「arg-remote `test -q`」の件数は Windows の試験 clone での当時の結果(今は凍結)
 
 ## 場面画像・サムネイル背景のメーカーのロゴを弱める(ブリーフ 029)— 2026-11-19 時点

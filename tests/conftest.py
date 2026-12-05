@@ -82,7 +82,16 @@ for _name in RUNTIME_ENV_VARS:
 # 本当の不具合はここに足さない (直す)。Mac の環境の違いで落ちる物も、まず直せるかを見る。
 WINDOWS_ONLY_NODEIDS: tuple[str, ...] = ()
 
-# 1 にすると Windows 以外でも windows_only のテストを流す (原因を調べるとき)
+# Meiryo の実測の幅でしか成り立たないテストの nodeid (前方一致)。字幕の字体が見つからない
+# 環境 (Meiryo の無い Mac) では、既存の needs_font と同じ条件で skip する。
+# 例: 下の 1 件は、Meiryo が無いと概算幅 (estimate_width、英数字を広めに見積もる) で折り返し、
+# 「…」と / いう…」の改行になる。Mac の本番の字体 (BIZ UDPGothic) では起きないことを
+# tests/test_subtitle_invariants_biz_031.py で確かめている (2026-12-05)。
+MEIRYO_ONLY_NODEIDS: tuple[str, ...] = (
+    "tests/test_subtitle_invariants_real_scripts.py::test_no_line_starts_with_particle_or_bound_word[20260714_hugging-face]",
+)
+
+# 1 にすると Windows 以外でも windows_only・Meiryo 専用のテストを流す (原因を調べるとき)
 RUN_WINDOWS_ONLY_ENV = "ARG_TEST_RUN_WINDOWS_ONLY"
 
 
@@ -97,6 +106,15 @@ def pytest_collection_modifyitems(config, items):
     if IS_WINDOWS or os.environ.get(RUN_WINDOWS_ONLY_ENV) == "1":
         return
     skip = pytest.mark.skip(reason="Windows でしか通らない (Windows の経路は凍結・予備。ブリーフ 031)")
+    skip_meiryo = pytest.mark.skip(reason="Meiryo が無い環境では描画幅を測れない (概算幅で折り返す。ブリーフ 031)")
+    has_subtitle_font = None
     for item in items:
         if item.get_closest_marker("windows_only") or item.nodeid.startswith(WINDOWS_ONLY_NODEIDS):
             item.add_marker(skip)
+        elif item.nodeid.startswith(MEIRYO_ONLY_NODEIDS):
+            if has_subtitle_font is None:
+                from services.audio_synthesis import subtitle_layout as _sl
+
+                has_subtitle_font = _sl.find_subtitle_font() is not None
+            if not has_subtitle_font:
+                item.add_marker(skip_meiryo)
