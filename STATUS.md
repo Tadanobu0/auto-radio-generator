@@ -1,5 +1,14 @@
 # STATUS
 
+## 音の仕上げ: 間の規則・話者ごとの iZotope・固定利得のミックス・Ozone(ブリーフ 030)— 2026-12-05 時点
+- ブランチ `pm/030` に実装済み。main へは未マージ。既定は全部切で、今の動きは変えない
+- 設定: `audio_synthesizer.turn_gaps`(間の規則、0.30 / 0.50 / 0.65 秒)・`audio_synthesizer.voice_chain`(話者ごとの Nectar 5 / Neutron 5)・`video_renderer.mix`(`amix` | `fixed_gain`)・`video_renderer.master`(Ozone 12。`fixed_gain` が要る)。Mac で全部入にする値は `config/mac_audio.overlay.yaml`(書き出しの `config_overlay` か `ARG_CONFIG` で重ねる)
+- コード: `services/audio_finishing/`(turn_gaps・loudness・fixed_mix・plugin_host・voice_chain・mastering)。VoicevoxClient は `_finish_phrases` → `_combine_audio_with_pauses(gaps_ms=...)`、AudioTrackRenderer は `mix.mode == fixed_gain` のとき `_render_fixed_gain`
+- 依存: `pedalboard>=0.9.0; sys_platform == "darwin"`
+- Mac 用の道具: `scripts/izotope_params.py`(パラメータの名前を出す・overlay の値が入るか確かめる)・`scripts/audio_finish_rebuild.py`(台本から音だけ組み直す)・`scripts/audio_finish_measure.py`(ラウドネス・話者差・SD・間・字幕のずれ)
+- パラメータの名前は 052 の表記からの見立てで**未確認**。Mac で `izotope_params.py --check` を流して合わせる
+- テスト: `tests/test_audio_finish_030.py` を追加。このジョブではテスト・python のコマンドが許可されず**未実行**。12/4 の回の組み直しも未実施(素材のフォルダを読めなかった)
+
 ## 場面画像・サムネイル背景のメーカーのロゴを弱める(ブリーフ 029)— 2026-11-19 時点
 - ブランチ `pm/029` に実装済み。main へは未マージ。効き目は merge・deploy 後の候補 9 枚で見る
 - 前置き(場面画像・サムネイル背景で共通の `SEGMENT_PROMPT_PREFIX`): 「An unpopulated, wordless scene with no people, no hands, no faces, no text, signage or labels, no logos, brand marks or emblems, plain matte unbranded device surfaces with blank lids and backs: 」(194 字)。ブランド名(apple 等)は前置きに書かない

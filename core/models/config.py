@@ -1,7 +1,7 @@
 """設定モデル（Pydantic）"""
 import os
 from pathlib import Path
-from typing import Literal, Dict, Optional, List
+from typing import Any, Literal, Dict, Optional, List
 
 import yaml
 from pydantic import BaseModel, Field, model_validator
@@ -404,6 +404,66 @@ class SpeakersConfig(BaseModel):
     sub: int = 2   # 四国めたん
 
 
+class TurnGapConfig(BaseModel):
+    """発話と発話の間を中身で決める (030)。enabled=False なら今までどおり pause_between_phrases_ms。
+
+    秒数は「声の尻から次の声の頭」まで (VOICEVOX が付ける前後の無音を含む)。挿入する無音は、
+    発話ごとに前後の無音を測って差し引く (edge_silence_threshold_dbfs 以下を無音とみなす)。
+    章の切れ目 (セグメントの最後の発話の後) は今までどおり pause_between_phrases_ms のまま。
+    """
+    enabled: bool = False
+    # 話者が替わり、前が問いかけ (末尾 ？ / ?) か、次が相づち・反応で始まる
+    quick_sec: float = 0.30
+    # 話者が替わる、ほか
+    normal_sec: float = 0.50
+    # 同じ話者が続く (052 で人の対談の分布 p60〜70。この回には無く未試験)
+    same_speaker_sec: float = 0.65
+    # 相づち・反応の語 (先頭一致。1 文字の語は直後が区切り・小さい「っ」・長音のときだけ)
+    reaction_words: List[str] = Field(default_factory=lambda: [
+        "うん", "ええ", "はい", "なるほど", "そう", "へえ", "へぇ", "えっ", "あ", "おお", "おー",
+        "たしかに", "確かに", "ちょっと待って", "でも", "いや",
+    ])
+    # 反応の語に当たっても反応とみなさない書き出し (「そういえば」は話題の切り替え)
+    reaction_exclude_prefixes: List[str] = Field(default_factory=lambda: [
+        "そういえば", "そういう", "そうした", "そうして", "そうすると", "そうなると", "でもって",
+    ])
+    # 前後の無音の測り方 (pydub.silence.detect_leading_silence)
+    edge_silence_threshold_dbfs: float = -50.0
+    edge_silence_chunk_ms: int = 5
+    # 片側で差し引く無音の上限 (無音だけの発話などで差し引きすぎないため)
+    max_edge_silence_ms: int = 400
+
+
+class PluginStageConfig(BaseModel):
+    """プラグイン 1 段 (030)。plugin は VST3 の名前 (例 "Nectar 5 Equalizer") か .vst3 のパス。
+
+    params は pedalboard が返すパラメータ名 (または画面の名前) → 値。名前の大文字小文字と
+    空白・記号の違いは同じとみなす。読めない名前があれば候補を添えて止める。
+    """
+    plugin: str
+    plugin_name: Optional[str] = None  # 1 つの .vst3 に複数入っているときの名前
+    params: Dict[str, Any] = Field(default_factory=dict)
+
+
+class VoiceChainConfig(BaseModel):
+    """話者ごとの声の仕上げ (030、iZotope。Mac だけ)。enabled=False なら今までどおり。
+
+    入なのに pedalboard・プラグインが読めないときは止める (黙って今の作りに戻さない)。
+    """
+    enabled: bool = False
+    plugin_dir: str = "/Library/Audio/Plug-Ins/VST3"
+    # VOICEVOX にこの周波数で書き出させてからチェーンに通す (iZotope は 24 kHz を想定しない)
+    sample_rate: int = 48000
+    # チェーンの前に話者ごとにそろえる大きさ (LUFS)
+    input_lufs: float = -20.0
+    # チェーンの後に話者ごとの利得で 2 人をそろえる大きさ (LUFS)
+    output_lufs: float = -20.0
+    # パラメータを読み戻して違っていたら止める
+    strict_readback: bool = True
+    # 話者の役 ("main" = speakers.main / "sub" = speakers.sub) → 段の並び
+    chains: Dict[str, List[PluginStageConfig]] = Field(default_factory=dict)
+
+
 class AudioSynthesizerConfig(BaseModel):
     """音声合成設定"""
     speakers: SpeakersConfig = Field(default_factory=SpeakersConfig)
@@ -412,6 +472,53 @@ class AudioSynthesizerConfig(BaseModel):
     intonation_scale: float = 1.0
     volume_scale: float = 1.0
     pause_between_phrases_ms: int = 500
+    # 発話の間を中身で決める (030)。既定は切
+    turn_gaps: TurnGapConfig = Field(default_factory=TurnGapConfig)
+    # 話者ごとの声の仕上げ (030、iZotope)。既定は切
+    voice_chain: VoiceChainConfig = Field(default_factory=VoiceChainConfig)
+
+
+class AudioMixConfig(BaseModel):
+    """声・BGM・ジングルの混ぜ方 (030)。
+
+    mode="amix": 今までどおり (amix の自動の割り算 + 1 パスの loudnorm)。
+    mode="fixed_gain": 声を基準に、BGM・ジングルをファイルの統合ラウドネスから決めた利得で足す
+    (amix の normalize=0)。仕上げは master.enabled なら Ozone、切なら今までどおり loudnorm。
+    """
+    mode: str = "amix"
+    # BGM の統合ラウドネスを声の統合ラウドネスからこの LU だけ下げる (052 の実測: 今の mp4 で -14.29 LU)
+    bgm_rel_voice_lu: float = -14.29
+    # ジングルの統合ラウドネスを声からこの LU だけ下げる
+    jingle_rel_voice_lu: float = -3.0
+
+    @model_validator(mode="after")
+    def _check_mode(self):
+        if self.mode not in ("amix", "fixed_gain"):
+            raise ValueError(f"video_renderer.mix.mode must be 'amix' or 'fixed_gain' (got {self.mode!r})")
+        return self
+
+
+class AudioMasterConfig(BaseModel):
+    """ミックスの仕上げ (030、Ozone 12。Mac だけ)。enabled=False なら loudnorm。
+
+    ミックスを premaster_lufs にそろえてからチェーンに通し、AAC にした後の統合ラウドネスと
+    True Peak を測る。外れたら Maximizer の input gain と天井を 1 回だけ合わせ直す。
+    """
+    enabled: bool = False
+    plugin_dir: str = "/Library/Audio/Plug-Ins/VST3"
+    sample_rate: int = 48000
+    premaster_lufs: float = -15.0
+    target_lufs: float = -14.0
+    target_tolerance_lu: float = 0.5
+    max_true_peak_dbtp: float = -1.0
+    # 測るときの AAC (mux と同じ)
+    aac_bitrate: str = "192k"
+    strict_readback: bool = True
+    chain: List[PluginStageConfig] = Field(default_factory=list)
+    # 合わせ直しに使う Maximizer の段の番号 (chain の中の位置) とパラメータ名
+    maximizer_stage: int = 1
+    maximizer_input_gain_param: str = "input_gain"
+    maximizer_ceiling_param: str = "output_level"
 
 
 class VideoRendererConfig(BaseModel):
@@ -458,6 +565,19 @@ class VideoRendererConfig(BaseModel):
     # 映像トラックの libx264 の preset。ultrafast は動きの探索が整数ピクセルだけで、毎コマ小数ピクセル
     # 動くパンだと 1 分 32 MB になる(veryfast は 5.6 MB、時間は 1.2 倍。010 の試しエンコード)
     video_track_x264_preset: str = "veryfast"
+    # 声・BGM・ジングルの混ぜ方 (030)。既定は今までどおり amix
+    mix: AudioMixConfig = Field(default_factory=AudioMixConfig)
+    # ミックスの仕上げ (030、Ozone)。既定は切 (loudnorm)
+    master: AudioMasterConfig = Field(default_factory=AudioMasterConfig)
+
+    @model_validator(mode="after")
+    def _check_master_needs_fixed_mix(self):
+        if self.master.enabled and self.mix.mode != "fixed_gain":
+            raise ValueError(
+                "video_renderer.master.enabled には video_renderer.mix.mode='fixed_gain' が要る "
+                "(amix の自動の割り算のまま Ozone に通さない)"
+            )
+        return self
 
 
 class FluxConfig(BaseModel):

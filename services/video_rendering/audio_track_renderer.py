@@ -69,7 +69,13 @@ class AudioTrackRenderer:
             Path: Generated audio track path
         """
         console.print("[cyan]Rendering audio track...[/cyan]")
-        
+
+        # 固定利得のミックス (030)。mix.mode が既定の "amix" なら今までどおり下へ
+        video_config = getattr(self.config.yaml, "video_renderer", None)
+        mix_cfg = getattr(video_config, "mix", None)
+        if mix_cfg is not None and getattr(mix_cfg, "mode", "amix") == "fixed_gain":
+            return await self._render_fixed_gain(timeline, output_path, mix_cfg, getattr(video_config, "master", None))
+
         # Build FFmpeg command
         cmd = self._build_ffmpeg_command(timeline, output_path)
         
@@ -277,6 +283,137 @@ class AudioTrackRenderer:
         # dropout_transition: smooth transition when streams end
         return f"{input_str}amix=inputs={n}:duration=first:dropout_transition=2[mixed]"
     
+    # ------------------------------------------------------------------
+    # 固定利得のミックス (ブリーフ 030)
+    # ------------------------------------------------------------------
+    def _jingle_periods(self, timeline: VideoTimeline) -> list[tuple[float, float]]:
+        periods = []
+        if self.enable_ducking:
+            for seg in timeline.segments:
+                if seg.jingle_start_sec is not None and seg.jingle_duration_sec is not None:
+                    periods.append((seg.jingle_start_sec, seg.jingle_start_sec + seg.jingle_duration_sec))
+        return periods
+
+    def _plan_fixed_gains(self, timeline: VideoTimeline, mix_cfg):
+        """声・BGM・ジングルのファイルを測って利得を決める (ffmpeg の ebur128)。"""
+        import math
+
+        from services.audio_finishing.fixed_mix import plan_gains
+        from services.audio_finishing.loudness import measure_file
+
+        voice = measure_file(timeline.main_audio_path, ffmpeg=self.ffmpeg_path, true_peak=False)
+        bgm = measure_file(timeline.bgm_path, ffmpeg=self.ffmpeg_path, true_peak=False)
+        cache: dict[str, float] = {}
+        jingle_lufs = []
+        for seg in timeline.segments:
+            if not seg.jingle_path or seg.jingle_start_sec is None:
+                continue
+            key = str(seg.jingle_path)
+            if key not in cache:
+                cache[key] = measure_file(seg.jingle_path, ffmpeg=self.ffmpeg_path, true_peak=False).integrated_lufs
+            jingle_lufs.append(cache[key])
+        for name, value in [("声", voice.integrated_lufs), ("BGM", bgm.integrated_lufs)] + [
+            (f"ジングル{i}", v) for i, v in enumerate(jingle_lufs)
+        ]:
+            if not math.isfinite(value):
+                raise RuntimeError(f"固定利得のミックス: {name} の大きさを測れない ({value})")
+        return plan_gains(voice.integrated_lufs, bgm.integrated_lufs, jingle_lufs, mix_cfg)
+
+    def _build_fixed_gain_command(
+        self,
+        timeline: VideoTimeline,
+        output_path: Path,
+        gains,
+        finish: str,
+    ) -> list[str]:
+        """固定利得のミックスの ffmpeg コマンド。finish="none" なら f32le の生データ (48k / 2ch) を書く。"""
+        from services.audio_finishing.fixed_mix import build_fixed_mix_filter, ducking_multiplier
+
+        jingle_segments = [
+            seg for seg in timeline.segments if seg.jingle_path and seg.jingle_start_sec is not None
+        ]
+        input_args = [
+            "-i", str(timeline.main_audio_path),
+            "-stream_loop", "-1", "-i", str(timeline.bgm_path),
+        ]
+        for seg in jingle_segments:
+            input_args.extend(["-i", str(seg.jingle_path)])
+        periods = self._jingle_periods(timeline)
+        filter_complex = build_fixed_mix_filter(
+            gains,
+            [int(seg.jingle_start_sec * 1000) for seg in jingle_segments],
+            timeline.total_duration_sec,
+            timeline.fade_in_sec,
+            timeline.fade_out_sec,
+            jingle_periods=periods,
+            duck_multiplier=ducking_multiplier(timeline.bgm_volume, self.ducking_level) if periods else None,
+            finish=finish,
+        )
+        if finish == "none":
+            out_args = ["-c:a", "pcm_f32le", "-f", "f32le", "-ar", "48000", "-ac", "2", str(output_path)]
+        else:
+            out_args = ["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(output_path)]
+        return [self.ffmpeg_path, "-y", *input_args, "-filter_complex", filter_complex, "-map", "[aout]", *out_args]
+
+    async def _run_ffmpeg(self, cmd: list[str]) -> None:
+        process = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+        _, stderr = await process.communicate()
+        if process.returncode != 0:
+            error_msg = stderr.decode("utf-8", errors="replace")
+            logger.error(f"Audio track rendering failed: {error_msg}")
+            logger.error(f"FFmpeg command: {' '.join(cmd)}")
+            raise RuntimeError(f"FFmpeg audio rendering failed with code {process.returncode}\n\nFFmpeg error:\n{error_msg}")
+
+    async def _render_fixed_gain(self, timeline: VideoTimeline, output_path: Path, mix_cfg, master_cfg) -> Path:
+        import json
+        import time
+
+        from services.audio_finishing.mastering import master_mix
+
+        started = time.time()
+        # 測るのと Ozone は重いので別スレッドで (映像トラックの ffmpeg と並んで走るため)
+        gains = await asyncio.to_thread(self._plan_fixed_gains, timeline, mix_cfg)
+        use_master = bool(master_cfg is not None and getattr(master_cfg, "enabled", False))
+        console.print(
+            f"[dim]固定利得のミックス: 声 {gains.voice_lufs:.2f} LUFS / BGM {gains.bgm_gain_db:+.2f} dB / "
+            f"ジングル {', '.join(f'{g:+.2f}' for g in gains.jingle_gain_db) or 'なし'} dB / "
+            f"仕上げ {'Ozone' if use_master else 'loudnorm'}[/dim]"
+        )
+        report: dict = {
+            "mode": "fixed_gain",
+            "voice_lufs": round(gains.voice_lufs, 2),
+            "bgm_lufs": round(gains.bgm_lufs, 2),
+            "bgm_gain_db": round(gains.bgm_gain_db, 2),
+            "jingle_lufs": [round(v, 2) for v in gains.jingle_lufs],
+            "jingle_gain_db": [round(v, 2) for v in gains.jingle_gain_db],
+            "finish": "ozone" if use_master else "loudnorm",
+        }
+
+        if use_master:
+            raw = Path(output_path).with_suffix(".premaster.f32")
+            try:
+                await self._run_ffmpeg(self._build_fixed_gain_command(timeline, raw, gains, finish="none"))
+                report["master"] = await asyncio.to_thread(
+                    master_mix, raw, 48000, 2, Path(output_path), master_cfg, self.ffmpeg_path, Path(output_path).parent
+                )
+            finally:
+                if raw.exists():
+                    raw.unlink()
+        else:
+            await self._run_ffmpeg(self._build_fixed_gain_command(timeline, Path(output_path), gains, finish="loudnorm"))
+
+        report["seconds"] = round(time.time() - started, 1)
+        try:
+            report_path = Path(timeline.main_audio_path).parent / "audio_mix_report.json"
+            report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+            console.print(f"[dim]ミックスの記録: {report_path}[/dim]")
+        except Exception as e:  # 記録が書けなくても音はできている
+            logger.warning(f"audio_mix_report.json を書けない: {e}")
+        console.print(f"[green]✓ Audio track rendered (fixed gain): {Path(output_path).name}[/green]")
+        return Path(output_path)
+
     def _count_jingles(self, timeline: VideoTimeline) -> int:
         """Count number of jingles in timeline
         
