@@ -462,7 +462,8 @@ class VoicevoxClient(IAudioSynthesizer):
             for role, r in chain_report.get("roles", {}).items():
                 console.print(
                     f"[dim]  {role}: {r['measured_before_lufs']} LUFS → チェーン後 {r['measured_after_chain_lufs']} LUFS"
-                    f" → {chain_cfg.output_lufs} LUFS (遅れ {r['latency_samples']} samples, {r['seconds']} 秒)[/dim]"
+                    f" → {chain_cfg.output_lufs} LUFS (遅れ {r['latency_samples']} + 残り {r.get('residual_lag_samples', 0)}"
+                    f" samples, {r['seconds']} 秒)[/dim]"
                 )
 
         return phrase_data, gaps_ms

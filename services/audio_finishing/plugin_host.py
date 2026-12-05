@@ -230,22 +230,89 @@ def measure_latency(board, sample_rate: int, channels: int = 2) -> int:
     return lag
 
 
-def process_aligned(board, audio, sample_rate: int, lag: Optional[int] = None, tail_sec: float = 1.0):
-    """チェーンに通し、遅れを詰めて元と同じ長さで返す。audio は (channels, n)。"""
+def residual_lag(x, y, sample_rate: int, win_sec: float = 20.0, max_lag: int = 8192) -> int:
+    """y が x より何サンプル遅れているか (一番大きい win_sec の窓の相互相関の最大)。
+
+    field-restore 052 (lur_build.py の lag_of) と同じ測り方。pedalboard が報告の遅れを戻した後にも
+    ずれが残るプラグインがある (052 の residual_lag_samples。030 の組み直しで声が約 9 ms 遅れた)。
+    """
+    import numpy as np
+
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    win = int(win_sec * sample_rate)
+    if len(x) < win + 2 * max_lag:
+        win = max(0, len(x) - 2 * max_lag)
+    if win < sample_rate // 10:
+        return 0
+    step = max(1, sample_rate // 10)
+    e = np.add.reduceat(x ** 2, np.arange(0, len(x), step))
+    k = np.convolve(e, np.ones(max(1, win // step)), mode="valid")
+    lo = max_lag // step + 1
+    hi = len(k) - (max_lag // step + 2) - win // step
+    at = (lo + int(np.argmax(k[lo:hi]))) * step if hi > lo else max_lag
+    at = min(max(at, max_lag), len(x) - win - max_lag)
+    a = x[at: at + win]
+    b = y[at - max_lag: at + win + max_lag]
+    size = 1 << int(np.ceil(np.log2(len(a) + len(b))))
+    c = np.fft.irfft(np.fft.rfft(b, size) * np.conj(np.fft.rfft(a, size)), size)[: len(b) - len(a) + 1]
+    return int(np.argmax(c)) - max_lag
+
+
+def shift_back(y, lag: int):
+    """lag サンプル遅れた y を前へ詰める (負なら後ろへ)。長さは変えず、空いた所は 0。"""
+    import numpy as np
+
+    if lag == 0:
+        return y
+    out = np.zeros_like(y)
+    if lag > 0:
+        out[..., :-lag] = y[..., lag:]
+    else:
+        out[..., -lag:] = y[..., :lag]
+    return out
+
+
+_RESIDUAL_MAX = 8192
+
+
+def process_aligned(
+    board,
+    audio,
+    sample_rate: int,
+    lag: Optional[int] = None,
+    tail_sec: float = 1.0,
+    correct_residual: bool = True,
+    info: Optional[dict] = None,
+):
+    """チェーンに通し、遅れを詰めて元と同じ長さで返す。audio は (channels, n)。
+
+    遅れはまずインパルスで測った分 (lag) を詰め、残ったずれを入力との相互相関で測って詰める
+    (correct_residual)。info を渡すと {"impulse_lag", "residual_lag"} を入れる。
+    """
     import numpy as np
 
     audio = np.asarray(audio, dtype=np.float32)
     channels, n = audio.shape
     if lag is None:
         lag = measure_latency(board, sample_rate, channels)
-    tail = int(sample_rate * tail_sec) + max(0, lag)
-    head = max(0, -lag)
+    tail = int(sample_rate * tail_sec) + max(0, lag) + _RESIDUAL_MAX
+    head = max(0, -lag) + _RESIDUAL_MAX
     padded = np.concatenate(
         [np.zeros((channels, head), np.float32), audio, np.zeros((channels, tail), np.float32)], axis=1
     )
     out = _run(board, padded, sample_rate)
     start = head + lag
     result = out[:, start:start + n]
+    residual = 0
+    if correct_residual:
+        residual = residual_lag(audio.mean(axis=0), result.mean(axis=0), sample_rate, max_lag=_RESIDUAL_MAX)
+        if residual:
+            start += residual
+            result = out[:, start:start + n]
+    if info is not None:
+        info["impulse_lag"] = int(lag)
+        info["residual_lag"] = int(residual)
     if result.shape[1] != n:
         raise PluginError(f"チェーンの後の長さが合わない ({result.shape[1]} != {n})")
     return np.ascontiguousarray(result)

@@ -460,6 +460,10 @@ class VoiceChainConfig(BaseModel):
     output_lufs: float = -20.0
     # パラメータを読み戻して違っていたら止める
     strict_readback: bool = True
+    # 発話ごとの揺れをならす (052 の B: ずんだもんだけ、平均との差の半分を戻し ±2 dB まで)。
+    # 役 → 戻す割合 (0 = ならさない)。0.5 秒より短い発話はならさない
+    phrase_smooth: Dict[str, float] = Field(default_factory=dict)
+    phrase_smooth_max_db: float = 2.0
     # 話者の役 ("main" = speakers.main / "sub" = speakers.sub) → 段の並び
     chains: Dict[str, List[PluginStageConfig]] = Field(default_factory=dict)
 

@@ -12,9 +12,8 @@
 # iZotope は pedalboard で読む (requirements.txt。Mac だけ)。入なのに pedalboard・プラグイン・
 # パラメータが読めないときは止まる (黙って今の作りに戻さない)。
 #
-# パラメータの名前は 052 の表記からの見立て。大文字小文字・空白・記号の違いと、pedalboard が
-# 付ける単位 (_db / _hz / _ms など) の有無は同じとみなす。合わないと近い名前を添えて止まるので、
-# Mac で `python scripts/izotope_params.py` を流して実際の名前に合わせる(値は 052 のまま変えない)。
+# パラメータの名前は pedalboard が返す名前 (field-restore の scripts/lur_build.py で 052 に使った名前と同じ。
+# Mac で `python scripts/izotope_params.py --check` で確かめた)。値は 052 の C の読み戻しの値。
 
 audio_synthesizer:
   turn_gaps:
@@ -30,67 +29,75 @@ audio_synthesizer:
     input_lufs: -20.0     # チェーンの前に話者ごとにそろえる
     output_lufs: -20.0    # チェーンの後に話者ごとの利得で 2 人をそろえる
     strict_readback: true
+    # 052 の C は B の「ずんだもんの発話ごとの揺れを半分ならす(±2 dB まで)」を含む (lur_build.py の UTT_SMOOTH)
+    phrase_smooth:
+      main: 0.5
+    phrase_smooth_max_db: 2.0
     chains:
       main:   # ずんだもん (speakers.main)
         - plugin: "Nectar 5 Equalizer"
           params:
-            b1_shape: "Flat Highpass"
-            b1_frequency: 79.92
-            b1_q: 0.71
-            b2_shape: "Bell"
-            b2_frequency: 3516.10
-            b2_gain: -1.51
-            b2_q: 1.00
+            eq_component_b1_enable: true
+            eq_component_b1_shape: "Flat Highpass"
+            eq_component_b1_frequency_hz: 79.92
+            eq_component_b1_q: 0.71
+            eq_component_b2_enable: true
+            eq_component_b2_shape: "Bell"
+            eq_component_b2_frequency_hz: 3516.10
+            eq_component_b2_gain_db: -1.51
+            eq_component_b2_q: 1.00
         - plugin: "Nectar 5 Vocal Stabilizer"
           params:
-            mode: "Cut"
-            target: "High Rap"
-            amount: 30.00
-            low_band_enable: false     # low band Off (mid / high は既定の On、crossover 300 / 3000 Hz は既定)
+            vocal_stab_mode: "Cut"
+            vocal_stab_target: "High Rap"
+            vocal_stab_amount: 30.00
+            vocal_stab_low_enabled: false   # low band Off (mid / high は既定の On、crossover 300 / 3000 Hz は既定)
         - plugin: "Nectar 5 DeEsser"
           params:
-            frequency: 5998.40
-            threshold: -18.00
-            wet_mix: 50.00             # 100% にすると「ず」の頭などで 15 dB 以上落ちる (052)。50% を守る
+            deesser_frequency_hz: 5998.40
+            deesser_threshold_db: -18.00
+            deesser_wet_mix: 50.00          # 100% にすると「ず」の頭などで 15 dB 以上落ちる (052)。50% を守る
         - plugin: "Neutron 5 Compressor"
           params:
             c1_b1_threshold: -20.88
             c1_b1_ratio: 2.01
-            c1_b1_attack: 5.10
-            c1_b1_release: 80.10
+            c1_b1_attack_ms: 5.10
+            c1_b1_release_ms: 80.10
             c1_b1_knee: 6.00
-            c1_b1_detection: "RMS"
-            c1_b1_auto_gain: false
+            c1_level_detection_method: "RMS"
+            c1_auto_gain: false
       sub:    # めたん (speakers.sub)
         - plugin: "Nectar 5 Equalizer"
           params:
-            b1_shape: "Flat Highpass"
-            b1_frequency: 79.92
-            b1_q: 0.71
-            b2_shape: "Analog High Shelf"
-            b2_frequency: 8978.16
-            b2_gain: -2.50
-            b2_q: 0.71
+            eq_component_b1_enable: true
+            eq_component_b1_shape: "Flat Highpass"
+            eq_component_b1_frequency_hz: 79.92
+            eq_component_b1_q: 0.71
+            eq_component_b2_enable: true
+            eq_component_b2_shape: "Analog High Shelf"
+            eq_component_b2_frequency_hz: 8978.16
+            eq_component_b2_gain_db: -2.50
+            eq_component_b2_q: 0.71
         - plugin: "Nectar 5 Vocal Stabilizer"
           params:
-            mode: "Cut"
-            target: "High Rap"
-            amount: 30.00
-            low_band_enable: false
+            vocal_stab_mode: "Cut"
+            vocal_stab_target: "High Rap"
+            vocal_stab_amount: 30.00
+            vocal_stab_low_enabled: false
         - plugin: "Nectar 5 DeEsser"
           params:
-            frequency: 6502.40
-            threshold: -6.00
-            wet_mix: 50.00
+            deesser_frequency_hz: 6502.40
+            deesser_threshold_db: -6.00
+            deesser_wet_mix: 50.00
         - plugin: "Neutron 5 Compressor"
           params:
             c1_b1_threshold: -17.36
             c1_b1_ratio: 2.01
-            c1_b1_attack: 5.10
-            c1_b1_release: 80.10
+            c1_b1_attack_ms: 5.10
+            c1_b1_release_ms: 80.10
             c1_b1_knee: 6.00
-            c1_b1_detection: "RMS"
-            c1_b1_auto_gain: false
+            c1_level_detection_method: "RMS"
+            c1_auto_gain: false
 
 video_renderer:
   mix:
@@ -108,23 +115,23 @@ video_renderer:
     aac_bitrate: "192k"        # mux と同じ
     strict_readback: true
     maximizer_stage: 1          # 下の chain の 2 段目
-    maximizer_input_gain_param: "input_gain"
-    maximizer_ceiling_param: "output_level"
+    maximizer_input_gain_param: "max_input_gain_db"
+    maximizer_ceiling_param: "max_output_level"
     chain:
       - plugin: "Ozone 12 Dynamic EQ"
         params:
-          b1_enable: true
-          b1_shape: "Bell"
-          b1_frequency: 4498.44
-          b1_q: 1.19
-          b1_dyn_trigger_mode: false   # On にすると大小に関係なく削る動きになった (052)。Off
-          b1_offset_gain: -3.00
-          b1_threshold: -34.84
+          dyneq_stereo_main_enable_1: true
+          dyneq_stereo_main_shape_1: "Bell"
+          dyneq_stereo_main_frequency_1_hz: 4498.44
+          dyneq_stereo_main_q_1: 1.19
+          dyneq_stereo_main_dyn_trigger_mode_1: false   # On にすると大小に関係なく削る動きになった (052)。Off
+          dyneq_stereo_main_offset_gain_1_db: -3.00
+          dyneq_stereo_main_threshold_1_db: -34.84
       - plugin: "Ozone 12 Maximizer"
         params:
-          input_gain: 2.50
-          output_level: -1.30          # 天井
-          character: 2.00
-          upward_compression: 0.00
-          soft_clip: false
-          transient_shaping: 0.00
+          max_input_gain_db: 2.50
+          max_output_level: -1.30          # 天井
+          max_character: 2.00
+          max_upward_compression_amt_db: 0.00
+          max_soft_clip_on_off: false
+          max_transient_shaping_amt: 0.00

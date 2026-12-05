@@ -193,7 +193,8 @@ def _build_case():
             turns.append(DialogueTurn(speaker=sp, text=tx, section=seg_type if n == 0 else None,
                                       chapter_title=title if n == 0 else None))
             phrase_data.append((_phrase(600 + 37 * len(phrase_data)), 0, 0, tx, sp))
-    script = Script(title="t", thumbnail_title="t", sections=turns)
+    # Script は 10 ターン以上を求めるので、検査を通さずに作る (時刻の積み上げだけを見る)
+    script = Script.model_construct(title="t", thumbnail_title="t", sections=turns)
     segment_pauses = [
         (PRE_JINGLE_SEC + JINGLE_SEC, Path("jingle.wav"), JINGLE_SEC) if i < len(segments) - 1 else (0.0, None, None)
         for i in range(len(segments))
@@ -441,18 +442,19 @@ def test_mac_overlay_turns_everything_on():
     # DeEsser は wet mix 50%(100% にしない)
     for role in ("main", "sub"):
         deesser = a.voice_chain.chains[role][2]
-        assert deesser.params["wet_mix"] == 50.0
+        assert deesser.params["deesser_wet_mix"] == 50.0
     assert a.voice_chain.chains["main"][3].params["c1_b1_threshold"] == -20.88
     assert a.voice_chain.chains["sub"][3].params["c1_b1_threshold"] == -17.36
     v = cfg.video_renderer
     assert v.mix.mode == "fixed_gain" and v.master.enabled
     assert v.master.premaster_lufs == -15.0
     dyn_eq, maximizer = v.master.chain
-    assert dyn_eq.params["b1_dyn_trigger_mode"] is False
-    assert maximizer.params["input_gain"] == 2.5 and maximizer.params["output_level"] == -1.3
+    assert dyn_eq.params["dyneq_stereo_main_dyn_trigger_mode_1"] is False
+    assert maximizer.params[v.master.maximizer_input_gain_param] == 2.5
+    assert maximizer.params[v.master.maximizer_ceiling_param] == -1.3
     # overlay の他の値は config.yaml のまま
     assert a.pause_between_phrases_ms == 500
-    assert v.bgm_ducking_level == 0.04
+    assert v.bgm_volume == 0.15
 
 
 def test_master_requires_fixed_gain_mix():
@@ -567,6 +569,50 @@ def test_process_aligned_keeps_length_and_position():
     y = process_aligned(board, x, 48000, lag=lag)
     assert y.shape == x.shape
     assert int(np.argmax(np.abs(y[0]))) == 30000
+
+
+def test_residual_lag_finds_known_delay():
+    import numpy as np
+
+    from services.audio_finishing.plugin_host import residual_lag, shift_back
+
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal(48000 * 30).astype(np.float32) * 0.1
+    for delay in (0, 430, -200):
+        y = np.roll(x, delay)
+        assert residual_lag(x, y, 48000) == delay
+        if delay > 0:
+            back = shift_back(y, delay)
+            assert np.array_equal(back[: len(x) - delay], x[: len(x) - delay])
+
+
+def test_phrase_smoothing_halves_the_spread(monkeypatch):
+    import numpy as np
+
+    from core.models.config import VoiceChainConfig
+    from services.audio_finishing import voice_chain
+
+    levels = {0: -20.0, 1: -24.0, 2: -26.0}  # 平均 -23.333
+
+    class _L:
+        def __init__(self, v):
+            self.integrated_lufs = v
+
+    samples = [np.full(48000, float(i + 1), np.float32) for i in range(3)]
+    calls = iter([levels[0], levels[1], levels[2]])
+    monkeypatch.setattr(voice_chain, "measure_array", lambda *a, **k: _L(next(calls)))
+    cfg = VoiceChainConfig(phrase_smooth={"main": 0.5}, phrase_smooth_max_db=2.0)
+    rows = voice_chain._smooth_phrases(samples, [0, 1, 2], 48000, cfg, "main", None, None)
+    gains = [r["gain_db"] for r in rows]
+    assert gains == pytest.approx([-1.67, 0.33, 1.33], abs=0.01)
+    assert samples[0][0] == pytest.approx(1.0 * 10 ** (-1.6667 / 20), rel=1e-3)
+    # 役に指定が無ければ触らない
+    assert voice_chain._smooth_phrases(samples, [0], 48000, cfg, "sub", None, None) == []
+    # ±2 dB で頭打ち
+    calls2 = iter([-10.0, -30.0])
+    monkeypatch.setattr(voice_chain, "measure_array", lambda *a, **k: _L(next(calls2)))
+    rows = voice_chain._smooth_phrases([np.ones(48000, np.float32)] * 2, [0, 1], 48000, cfg, "main", None, None)
+    assert [r["gain_db"] for r in rows] == [-2.0, 2.0]
 
 
 def _izotope_ready() -> bool:

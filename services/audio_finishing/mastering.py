@@ -91,7 +91,8 @@ def master_mix(
                                    cfg.maximizer_ceiling_param: ceil_db},
                        label, strict=cfg.strict_readback)
             lag = measure_latency(board, sr, channels=ch)
-            y = process_aligned(board, x, sr, lag=lag)
+            lag_info: dict = {}
+            y = process_aligned(board, x, sr, lag=lag, info=lag_info)
             write_f32le(y, out_raw)
             _encode_aac(out_raw, sr, ch, aac, cfg.aac_bitrate, ffmpeg)
             wav_m = measure_file(out_raw, ffmpeg=ffmpeg, raw_format=(sr, ch))
@@ -100,6 +101,7 @@ def master_mix(
                 "maximizer_input_gain_db": round(gain_db, 2),
                 "maximizer_ceiling_db": round(ceil_db, 2),
                 "latency_samples": lag,
+                "residual_lag_samples": lag_info.get("residual_lag", 0),
                 "wav_lufs": round(wav_m.integrated_lufs, 2),
                 "wav_true_peak_dbtp": wav_m.true_peak_dbtp,
                 "aac_lufs": round(aac_m.integrated_lufs, 2),

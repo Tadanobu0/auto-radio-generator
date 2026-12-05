@@ -395,8 +395,11 @@ class AudioTrackRenderer:
             raw = Path(output_path).with_suffix(".premaster.f32")
             try:
                 await self._run_ffmpeg(self._build_fixed_gain_command(timeline, raw, gains, finish="none"))
-                report["master"] = await asyncio.to_thread(
-                    master_mix, raw, 48000, 2, Path(output_path), master_cfg, self.ffmpeg_path, Path(output_path).parent
+                # iZotope の VST3 はメインスレッドでしか読み込めない (別スレッドだと pedalboard が
+                # "must be reloaded on the main thread" で止まる)。ここだけはイベントループの上で回す
+                # (その間、並んで走る映像トラックの ffmpeg の出力の読み取りが止まり、映像は少し待つ)
+                report["master"] = master_mix(
+                    raw, 48000, 2, Path(output_path), master_cfg, self.ffmpeg_path, Path(output_path).parent
                 )
             finally:
                 if raw.exists():

@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import random
 import subprocess
 import sys
 import time
@@ -63,6 +64,49 @@ def _timeline(result, config, bgm_path: Path, bgm_volume: float) -> VideoTimelin
     )
 
 
+def _cut_replay_clips(voice: Path, ass: Path, sample_rate: int) -> list[bytes]:
+    """前の回の combined_audio.wav を、字幕の発話の区間 (冒頭 2 秒込みの時刻) で切った wav の並び。
+
+    字幕の時刻は 1/100 秒に切り捨てなので、区間は発話の wav (前後の無音を含む) と最大 10 ms ずれる。
+    """
+    import io
+    import wave
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from audio_finish_measure import read_turns  # noqa: E402
+
+    proc = subprocess.run(
+        [find_ffmpeg(), "-v", "error", "-i", str(voice), "-ac", "1", "-ar", str(sample_rate),
+         "-f", "s16le", "-"],
+        capture_output=True, check=True,
+    )
+    pcm = proc.stdout
+    clips = []
+    for t in read_turns(ass):
+        a = int(round(t["start"] * sample_rate)) * 2
+        b = int(round(t["end"] * sample_rate)) * 2
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sample_rate)
+            w.writeframes(pcm[a:b])
+        clips.append(buf.getvalue())
+    return clips
+
+
+class _ReplayClient(VoicevoxClient):
+    def __init__(self, config, clips: list[bytes]):
+        super().__init__(config)
+        self._clips = list(clips)
+        self._next = 0
+
+    async def _synthesize_phrase(self, client, text, speaker_id, speed_scale) -> bytes:
+        clip = self._clips[self._next]
+        self._next += 1
+        return clip
+
+
 async def _main(args) -> int:
     src = Path(args.verified_script).resolve()
     out = Path(args.out).resolve()
@@ -82,9 +126,22 @@ async def _main(args) -> int:
     if args.speed_scale is not None:
         config.yaml.audio_synthesizer.speed_scale = args.speed_scale
 
-    vs = VerifiedScript.model_validate_json(src.read_text(encoding="utf-8"))
-    script = RadioDirectorScriptLoader().load(src)
-    segments = build_script_segments(vs)
+    if args.fade_sec is not None:
+        config.yaml.video_renderer.bgm_fade_in_sec = args.fade_sec
+        config.yaml.video_renderer.bgm_fade_out_sec = args.fade_sec
+
+    if src.name == "script_artifact.json" or args.artifact:
+        # 回のフォルダに残る RadioScriptArtifact (台本 + セグメント)。verified_script が無いときに使う
+        from core.models.curation import ScriptSegment
+        from core.models.script import RadioScriptArtifact
+
+        artifact = RadioScriptArtifact.model_validate_json(src.read_text(encoding="utf-8"))
+        script = artifact.script
+        segments = [ScriptSegment.model_validate(s) for s in artifact.segments]
+    else:
+        vs = VerifiedScript.model_validate_json(src.read_text(encoding="utf-8"))
+        script = RadioDirectorScriptLoader().load(src)
+        segments = build_script_segments(vs)
 
     reading_fixes = None
     if args.reading_fixes:
@@ -93,8 +150,25 @@ async def _main(args) -> int:
 
     timings: dict = {"overlay": overlay}
     t0 = time.time()
-    client = VoicevoxClient(config, reading_fixes=reading_fixes)
-    if not await client.check_engine_status():
+    if args.replay_voice:
+        # VOICEVOX の代わりに、前の回の声を字幕の発話の区間で切って順に返す
+        chain = config.yaml.audio_synthesizer.voice_chain
+        sr = int(chain.sample_rate) if chain.enabled else 24000
+        clips = _cut_replay_clips(Path(args.replay_voice), Path(args.replay_ass), sr)
+        n_lines = len(script.get_dialogue_only())
+        if len(clips) != n_lines:
+            print(f"字幕の発話の数 {len(clips)} が台本 {n_lines} と合わない")
+            return 4
+        client = _ReplayClient(config, clips)
+        timings["replay"] = {"voice": args.replay_voice, "sample_rate": sr, "phrases": len(clips)}
+    else:
+        client = VoicevoxClient(config, reading_fixes=reading_fixes)
+    if args.jingles_dir:
+        from services.media_processing import JingleProvider
+        client.jingle_provider = JingleProvider(Path(args.jingles_dir))
+    # 新旧で同じジングルを選ぶ (JingleProvider は random.choice)
+    random.seed(args.seed)
+    if not args.replay_voice and not await client.check_engine_status():
         return 3
     result = await client.synthesize(script, out / "audio", segments=segments)
     timings["synthesize_and_voice_chain_sec"] = round(time.time() - t0, 1)
@@ -124,6 +198,12 @@ def main() -> int:
     ap.add_argument("--bgm")
     ap.add_argument("--bgm-volume", type=float, help="本番の UI の値 (ダッキングの倍率に使う)")
     ap.add_argument("--speed-scale", type=float)
+    ap.add_argument("--artifact", action="store_true", help="--verified-script に script_artifact.json を渡す")
+    ap.add_argument("--jingles-dir", help="ジングルのフォルダ (既定は ARG の直下の assets/jingles)")
+    ap.add_argument("--seed", type=int, default=1204, help="ジングルを選ぶ乱数の種 (新旧で同じにする)")
+    ap.add_argument("--fade-sec", type=float, help="BGM のフェードイン / アウト (本番の UI の値)")
+    ap.add_argument("--replay-voice", help="VOICEVOX の代わりに使う前の回の combined_audio.wav")
+    ap.add_argument("--replay-ass", help="--replay-voice の回の subtitles.ass (発話の区間)")
     return asyncio.run(_main(ap.parse_args()))
 
 

@@ -104,6 +104,8 @@ def main() -> int:
     ap.add_argument("--voice", required=True)
     ap.add_argument("--ass", required=True)
     ap.add_argument("--json")
+    ap.add_argument("--ref-voice", help="比べる元の combined_audio.wav (字幕と声のずれを発話ごとの相互相関で見る)")
+    ap.add_argument("--ref-ass", help="比べる元の subtitles.ass")
     args = ap.parse_args()
 
     out: dict = {}
@@ -136,7 +138,8 @@ def main() -> int:
         vals = phrase_lufs[style]
         speakers[style] = {
             "integrated_lufs": round(m, 2),
-            "phrase_sd_lu": round(statistics.stdev(vals), 2) if len(vals) > 1 else None,
+            # 052 (lur_build.py の measure) と同じ母標準偏差 (np.std)
+            "phrase_sd_lu": round(statistics.pstdev(vals), 2) if len(vals) > 1 else None,
             "phrases": len(segs),
         }
     out["speakers"] = speakers
@@ -170,6 +173,30 @@ def main() -> int:
             "median": round(med, 1),
             "max_dev_from_median": round(max(abs(s - med) for s in sync), 1),
             "n": len(sync),
+        }
+
+    if args.ref_voice and args.ref_ass:
+        # 同じ発話の音を、字幕の頭を合わせて相互相関で比べる (チェーン・間の組み直しで声が字幕からずれていないか)
+        ref = decode_mono(Path(args.ref_voice))
+        ref_turns = read_turns(Path(args.ref_ass))
+        lags = []
+        if len(ref_turns) == len(turns):
+            for t, r in zip(turns, ref_turns):
+                n = int(min(t["end"] - t["start"], r["end"] - r["start"]) * SR)
+                a = x[int(t["start"] * SR): int(t["start"] * SR) + n].astype(np.float64)
+                b = ref[int(r["start"] * SR): int(r["start"] * SR) + n].astype(np.float64)
+                if len(a) < SR // 10 or len(a) != len(b):
+                    continue
+                size = 1 << int(np.ceil(np.log2(2 * len(a))))
+                c = np.fft.irfft(np.fft.rfft(a, size) * np.conj(np.fft.rfft(b, size)), size)
+                max_lag = int(0.05 * SR)
+                window = np.concatenate([c[-max_lag:], c[: max_lag + 1]])
+                lags.append((int(np.argmax(window)) - max_lag) / SR * 1000)
+        out["voice_vs_reference_lag_ms"] = {
+            "n": len(lags),
+            "max_abs": round(max(abs(v) for v in lags), 2) if lags else None,
+            "median": round(statistics.median(lags), 2) if lags else None,
+            "turns_match": len(ref_turns) == len(turns),
         }
 
     text = json.dumps(out, ensure_ascii=False, indent=2)

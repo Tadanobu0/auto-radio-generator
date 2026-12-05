@@ -45,6 +45,36 @@ def _to_segment(samples, sample_rate: int) -> tuple[AudioSegment, int]:
     return AudioSegment(data=pcm.tobytes(), sample_width=2, frame_rate=sample_rate, channels=1), clipped
 
 
+def _smooth_phrases(samples: list, idxs: list[int], sr: int, cfg, role: str, ffmpeg, work_dir) -> list[dict]:
+    """発話ごとの大きさの揺れを、平均との差の factor 倍だけ戻す (±phrase_smooth_max_db まで)。samples を書き換える。
+
+    052 の B (field-restore scripts/lur_build.py の UTT_SMOOTH / UTT_MAX_DB) と同じ: 発話の統合ラウドネスの
+    平均 (LUFS の算術平均) との差 d に対して利得 clip(-factor * d, ±max)。0.5 秒より短い発話は測らず触らない。
+    """
+    import numpy as np
+
+    factor = float((getattr(cfg, "phrase_smooth", None) or {}).get(role, 0.0))
+    if factor <= 0:
+        return []
+    limit = float(getattr(cfg, "phrase_smooth_max_db", 2.0))
+    measured = []
+    for i in idxs:
+        if len(samples[i]) <= sr // 2:
+            continue
+        lufs = measure_array(samples[i], sr, ffmpeg=ffmpeg, true_peak=False, work_dir=work_dir).integrated_lufs
+        if np.isfinite(lufs):
+            measured.append((i, lufs))
+    if not measured:
+        return []
+    mean = float(np.mean([l for _, l in measured]))
+    rows = []
+    for i, lufs in measured:
+        gain_db = float(np.clip(-factor * (lufs - mean), -limit, limit))
+        samples[i] = samples[i] * db_to_gain(gain_db)
+        rows.append({"phrase": i, "lufs": round(lufs, 2), "gain_db": round(gain_db, 2)})
+    return rows
+
+
 def apply_voice_chain(
     phrase_data: Sequence[tuple],
     starts_ms: Sequence[int],
@@ -89,6 +119,7 @@ def apply_voice_chain(
         if not stages:
             raise PluginError(f"voice_chain.chains に {role!r} の段が無い")
         idxs = [i for i, item in enumerate(phrase_data) if role_of(item[4]) == role]
+        smooth_rows = _smooth_phrases(samples, idxs, sr, cfg, role, ffmpeg, work_dir)
         track = np.zeros(total, dtype=np.float32)
         for i in idxs:
             track[offsets[i]:offsets[i] + len(samples[i])] = samples[i]
@@ -102,7 +133,8 @@ def apply_voice_chain(
         board, records = build_board(stages, cfg.plugin_dir, strict=cfg.strict_readback)
         stereo = np.stack([x, x])
         lag = measure_latency(board, sr, channels=2)
-        y = process_aligned(board, stereo, sr, lag=lag).mean(axis=0)
+        lag_info: dict = {}
+        y = process_aligned(board, stereo, sr, lag=lag, info=lag_info).mean(axis=0)
 
         after = measure_array(y, sr, ffmpeg=ffmpeg, work_dir=work_dir)
         if not np.isfinite(after.integrated_lufs):
@@ -125,6 +157,8 @@ def apply_voice_chain(
             "measured_after_chain_lufs": round(after.integrated_lufs, 2),
             "output_gain_db": round(out_gain_db, 2),
             "latency_samples": lag,
+            "residual_lag_samples": lag_info.get("residual_lag", 0),
+            "phrase_smooth": smooth_rows,
             "clipped_samples": clipped_total,
             "stages": records,
             "seconds": round(time.time() - started, 1),
