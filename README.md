@@ -437,6 +437,27 @@ YouTube への自動アップロード機能を使う場合、プロジェクト
 
 ## 🧪 開発・テスト (Development & Testing)
 
+### テストは Mac で流す / Windows の経路は凍結(2026-12-05、ブリーフ 031)
+
+- 番組の工程から Windows の役割を外した(PM 決裁 2026-12-05)。テストは **Mac** で流す。
+  書き出し・アップロードは Mac の `~/arg-render`、画像は B70 の ComfyUI。
+- 流し方: リポジトリの直下で `python -m pytest -q`。`requirements.txt` を入れた Python が要る
+  (`tests/conftest.py` が gradio を読むため)。どの venv で流すか・ジョブに許すコマンドの形は
+  2026-12-05 時点で PM 判断待ち(`.pm/reports/031.md` の D1)。Mac の ffmpeg は Homebrew の `/opt/homebrew/bin/ffmpeg`
+- **main への取り込みは「Windows 本番への配備」ではない。** Windows 本番(`E:\windsurf\auto_radio_generator`)は
+  番組では使わない予備。
+- Windows 向けの予備の経路(`C:/Windows/Fonts` の Meiryo、`ffmpeg.exe` の探索、`_escape_windows_path`、
+  NVENC など)は**コードに残したまま凍結**する(消さない・作り込まない)。
+- **arg-remote(凍結・予備)**: `~/cc-bridge/bin/arg-remote sync` → `arg-remote test -q` で
+  Windows の試験 clone `E:\windsurf\arg-test\auto_radio_generator` に流す経路。手順は消さずに残すが、通常は使わない。
+- Mac で落ちる Windows 前提のテストは、テストのファイルを変えずに `tests/conftest.py` で skip する
+  (`@pytest.mark.windows_only` の印か、`WINDOWS_ONLY_NODEIDS` に nodeid を足す。
+  `ARG_TEST_RUN_WINDOWS_ONLY=1` で skip を外せる)。本当の不具合は足さずに直す。
+- `tests/conftest.py` は、書き出し用の環境変数(`ARG_FONT_DIR` `ARG_CONFIG` `ARG_NO_UPLOAD` など)を
+  テストの最初に外す。書き出しの端末から流しても本番の設定がテストに漏れない。
+- Meiryo の無い Mac では、Meiryo の描画幅・ffmpeg で字を描くテストは元から skip される
+  (Windows より skip が多い)。本物の BIZ UDPGothic のテストは `ARG_TEST_FONT_DIR` か `~/radio-fonts` があれば流れる。
+
 ### 手動テスト
 
 プロジェクトルートで以下を実行すると、単体テストを手動実行できます。

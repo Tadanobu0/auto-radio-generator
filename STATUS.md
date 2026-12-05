@@ -1,5 +1,13 @@
 # STATUS
 
+## テストは Mac で流す・Windows の経路は凍結(ブリーフ 031、PM 決裁 2026-12-05)— 2026-12-05 時点
+- ブランチ `pm/031` に足し物を入れた。main へは未マージ。詳細は `.pm/reports/031.md`
+- 方針: テストは Mac で流し、ジョブが自分でテストまで済ませる。main への取り込みは Windows 本番への配備ではない。Windows の経路(arg-remote・試験 clone・Windows 向けのコード)は凍結(予備)。消さない
+- `tests/conftest.py` に追記: 書き出し用の環境変数(ARG_FONT_DIR など 8 個)を最初に外す / `windows_only` の印と `WINDOWS_ONLY_NODEIDS`(今は空)で Windows 以外では skip / `ARG_TEST_RUN_WINDOWS_ONLY=1` で外す。既存のテストのファイルは変えていない
+- README・CLAUDE.md に「テストは Mac で流す。Windows の経路は凍結(予備)」を書いた。arg-remote の手順は消さずに凍結と書いた
+- テスト: **未実行**。このジョブでは pytest・python・uv のコマンドが許可されなかった。worktree の外(~/arg-render・radio_director・arg-remote の中身)も読めなかった。参考: radio_director-054 での PM の Mac 実行は 912 passed / 1 failed(既知の hugging-face)/ 30 skipped(2026-11-01 ごろ)
+- 以下の節の「arg-remote `test -q`」の件数は Windows の試験 clone での当時の結果(今は凍結)
+
 ## 場面画像・サムネイル背景のメーカーのロゴを弱める(ブリーフ 029)— 2026-11-19 時点
 - ブランチ `pm/029` に実装済み。main へは未マージ。効き目は merge・deploy 後の候補 9 枚で見る
 - 前置き(場面画像・サムネイル背景で共通の `SEGMENT_PROMPT_PREFIX`): 「An unpopulated, wordless scene with no people, no hands, no faces, no text, signage or labels, no logos, brand marks or emblems, plain matte unbranded device surfaces with blank lids and backs: 」(194 字)。ブランド名(apple 等)は前置きに書かない
@@ -196,7 +204,7 @@
 - 章タイトル: 「...」で切らない。Meiryo(字幕と同じ)で 2 行まで折り返し、収まらなければ 80→72→64→56px に縮める
 - arg-remote `test -q`: 598 passed / 0 failed / 0 skipped(Python 3.10.6)
 
-## arg-remote(Windows 実機でのテスト経路)— 2026-10-23 時点
+## arg-remote(Windows 実機でのテスト経路)— 2026-10-23 時点(2026-12-05 から凍結・予備。ブリーフ 031)
 - `status` → `sync` → `test` → `status` が1周通った(ブリーフ 003)
 - 試験 clone: `E:\windsurf\arg-test\auto_radio_generator`
 - RadioRemote タスクは Ready(Running ではない)

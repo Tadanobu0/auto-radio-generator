@@ -1,5 +1,12 @@
 # DECISIONS
 
+## 2026-12-05 テストは Mac で流し、Windows の経路は凍結(予備)にする(ブリーフ 031、PM 決裁)
+- 決定(PM): 番組の工程から Windows の役割を外す。テストは Mac で流し、ジョブが自分でテストまで済ませる。main への取り込みを「Windows 本番への配備」として扱わない。Windows 向けの予備の経路はコードに残したまま凍結する(消さない)。arg-remote の手順は消さずに「凍結」と書く
+- 決定(このジョブ): Windows 前提で Mac で落ちるテストは、テストのファイルを変えず `tests/conftest.py` で skip する。印は `@pytest.mark.windows_only`(新しいテスト用)と `WINDOWS_ONLY_NODEIDS`(既存テストの nodeid の前方一致)。条件は `sys.platform != "win32"`。`ARG_TEST_RUN_WINDOWS_ONLY=1` で外せる。今は空(Mac で流した結果を見て足す)
+- 決定(このジョブ): conftest の読み込み時に書き出し用の環境変数(ARG_FONT_DIR / ARG_FONT_NAME / ARG_CONFIG / ARG_NO_UPLOAD / ARG_REUSE_STRICT / ARG_THUMBNAIL_BG / ARG_YOUTUBE_DIR / ARG_READING_FIXES)を外す。Mac で書き出しの端末から流すと、字体の探索などモジュールの読み込み時に決まる値に本番の設定が混ざるため
+- 理由: 既存テストは Meiryo・ffmpeg が無ければ自分で skip する形がほとんどで、Mac で落ちるのは少数(radio_director-054 の Mac 実行で 912 passed / 1 failed / 30 skipped)。少数を nodeid で名指しする方が、テストの書き換え(Append-Only に反する)や、ファイル単位の skip(Mac で通る部分まで消える)より狭く済む
+- 却下案: 既知の 1 件(hugging-face)を今 WINDOWS_ONLY_NODEIDS に入れる(このジョブではテストを流せず、どの nodeid か・本当の不具合かを確かめられない)/ Meiryo の有無で skip する(既存テストが既にそうしている)/ pytest.ini の markers に足す(conftest の pytest_configure で足せば既存ファイルを変えずに済む)
+
 ## 2026-11-19 前置きでロゴを名指しで禁じ、LLM のブランド名は 1 回やり直し → 一般名に置き換える(ブリーフ 029)
 - 決定: `SEGMENT_PROMPT_PREFIX` の「labels, 」の後に「no logos, brand marks or emblems, 」、末尾の機器の表面に「with blank lids and backs」を足す(134 → 194 字)。ブランド名(apple 等)は前置きに入れない。LLM の場面プロンプトの検査にブランド名(MacBook / iPhone / iPad / Samsung / Google / Sony 等。Apple・Galaxy・Pixel は大文字か機器の語が続くときだけ)とロゴの語(logo / emblem / trademark / branded / brand name・mark)を足し、出たら 1 回やり直し、直らなければ一般名へ置き換え + ロゴの句を削除して使う
 - 理由: 「unbranded」だけでは 086 で 9 枚中 8 枚にロゴが出た。「no X」は X を呼ぶ恐れがある(015 の PM 判断)が、ブリーフ 029 がロゴの名指しを指示したため、その判断をロゴについては改める。一方 "apple" を書くと果物・ロゴそのものを呼ぶ恐れが大きいので、ブリーフの例の「no apple logo」は採らなかった
