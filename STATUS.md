@@ -1,5 +1,12 @@
 # STATUS
 
+## Mac の書き出し用の overlay・1 枚画像の経路で NVENC を使わない(ブリーフ 032)— 2026-12-05 時点
+- ブランチ `pm/032` に実装済み。main へは未マージ。config.yaml の既定値(Windows の値、`use_gpu: true`)は変えていない
+- `config/mac_render.overlay.yaml` を新規。中身は `video_renderer.use_gpu: false` だけ(Mac の書き出しで常に使う設定の置き場)。**Mac の書き出しは radio_director がこの overlay を常に先頭に重ねる前提**(`config/mac_render.overlay.yaml,config/mac_audio.overlay.yaml`)。radio_director 側の 1 行は別ジョブ
+- 1 枚画像の経路(`_render_single_image`、場面が 1 つも無いとき)の音: 直す前は音の仕上げを通らず、ffmpeg 1 本の中で古い amix + loudnorm だった。`mix.mode: fixed_gain` のときは場面ありの経路と同じ `AudioTrackRenderer.render_audio_track`(固定利得のミックス → master.enabled なら Ozone)で先に音を作り、それをそのまま載せる(BGM の入力・amix・loudnorm なし)。中間の音 `<動画名>.audio_track.wav` は終わったら消す(`dev.keep_temp_files` で残す)。既定の amix の経路のコマンドは変えていない
+- 本番(場面ありの 3 フェーズ)は変わらない
+- テスト: `tests/test_mac_render_overlay_032.py`(8 件。うち 1 件は ffmpeg-full と BIZ UDPGothic で 1 枚画像の経路を本当に書き出す)。全件 1198 passed / 31 skipped / 0 failed
+
 ## 音の仕上げ: 間の規則・話者ごとの iZotope・固定利得のミックス・Ozone(ブリーフ 030)— 2026-12-05 時点
 - ブランチ `pm/030` に実装済み。main へは未マージ。既定は全部切で、今の動きは変えない
 - 設定: `audio_synthesizer.turn_gaps`(間の規則、0.30 / 0.50 / 0.65 秒)・`audio_synthesizer.voice_chain`(話者ごとの Nectar 5 / Neutron 5、ずんだもんの発話ごとのならし `phrase_smooth`)・`video_renderer.mix`(`amix` | `fixed_gain`)・`video_renderer.master`(Ozone 12。`fixed_gain` が要る)。Mac で全部入にする値は `config/mac_audio.overlay.yaml`
