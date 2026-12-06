@@ -11,10 +11,16 @@ video_renderer.thumbnail_style が "genre_panel" のときだけ使う (既定 "
 
 見本は scripts/thumbnail_style_samples.py の --v2 (render_v2) で、ここはその描画を移した物。
 v2 からの直し: 字を太らせる縁を 1/40 → 1/90 (画数の多い字の中が潰れていた)。
+
+034 (PM 12/6 20:43): 題の字体 (video_renderer.thumbnail_title_font、ARG_FONT_DIR からのファイル名) と
+札の作り (thumbnail_tag_style: plain | sticker) を選べるようにした。既定は空・plain で 033 のまま。
+字体が無い・題の字が字体に無い時は、その回は書き出しの字体で描く。制作日はいつも書き出しの字体。
 """
 from __future__ import annotations
 
 import logging
+import os
+import struct
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import combinations
@@ -29,6 +35,11 @@ STYLE_LEGACY = "legacy"
 STYLE_GENRE_PANEL = "genre_panel"
 
 W, H = 1280, 720
+
+# 札の作り (034、video_renderer.thumbnail_tag_style)
+TAG_PLAIN = "plain"  # 033 の札 (白地に型の色の字、書き出しの字体)
+TAG_STICKER = "sticker"  # 地を型の濃い色・字は題の字体の白・札ごと強調色の影
+TAG_STYLES = (TAG_PLAIN, TAG_STICKER)
 
 
 @dataclass(frozen=True)
@@ -248,6 +259,55 @@ def _draw_tag(img: Image.Image, fonts: _Fonts, genre: Genre) -> None:
               stroke_width=1, stroke_fill=fg)
 
 
+def _sticker_label(fonts: _Fonts, label: str, height: int = 52) -> Image.Image:
+    """札 sticker の字 (白、RGBA)。4 倍の大きさで描いて字の高さを height px に揃える (034 の見本 T4 と同じ)。"""
+    scale = 4
+    font = fonts.get(54 * scale)
+    w = int(font.getlength(label)) + 54 * scale
+    h = int(54 * scale * 1.5)
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).text((54 * scale // 2, int(54 * scale * 1.12)), label, font=font, fill=255, anchor="ls",
+                              stroke_width=scale, stroke_fill=255)
+    box = mask.getbbox() or (0, 0, w, h)
+    mask = mask.crop(box)
+    ratio = height / mask.height
+    mask = mask.resize((max(1, round(mask.width * ratio)), height), Image.Resampling.LANCZOS)
+    layer = Image.new("RGBA", mask.size, (255, 255, 255, 0))
+    layer.putalpha(mask)
+    return layer
+
+
+def _draw_tag_sticker(img: Image.Image, fonts: _Fonts, genre: Genre) -> None:
+    """札 sticker (034): 形は型ごとのまま、地を型の濃い色・縁を白に。字は書体のまま白。
+    札ごと強調色の影を右下にずらす。"""
+    draw = ImageDraw.Draw(img)
+    logo = _sticker_label(fonts, genre.label)
+    pad_x, h = 30, 82
+    x0, y0 = 36, 32
+    x1, y1 = x0 + logo.width + pad_x * 2, y0 + h
+    bg, edge, sh, roof = genre.dark, (255, 255, 255), 8, 26
+    shadow = (x0 - 4 + sh, y0 - 4 + sh, x1 + 4 + sh, y1 + 4 + sh)
+    if genre.tag_shape == "pill":
+        draw.rounded_rectangle(shadow, radius=h // 2 + 4, fill=genre.accent)
+        draw.rounded_rectangle((x0 - 4, y0 - 4, x1 + 4, y1 + 4), radius=h // 2 + 4, fill=edge)
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=h // 2, fill=bg)
+    elif genre.tag_shape == "rect":
+        draw.rectangle(shadow, fill=genre.accent)
+        draw.rectangle((x0 - 4, y0 - 4, x1 + 4, y1 + 4), fill=edge)
+        draw.rectangle((x0, y0, x1, y1), fill=bg)
+        draw.rectangle((x0, y1 - 10, x1, y1), fill=genre.base)
+    else:
+        draw.rounded_rectangle(shadow, radius=16, fill=genre.accent)
+        draw.polygon([(x0 - 4 + sh, y0 + 2 + sh), ((x0 + x1) / 2 + sh, y0 - roof - 6 + sh),
+                      (x1 + 4 + sh, y0 + 2 + sh)], fill=genre.accent)
+        draw.rounded_rectangle((x0 - 4, y0 - 4, x1 + 4, y1 + 4), radius=16, fill=edge)
+        draw.polygon([(x0 - 4, y0 + 2), ((x0 + x1) / 2, y0 - roof - 6), (x1 + 4, y0 + 2)], fill=edge)
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=14, fill=bg)
+        draw.polygon([(x0 + 2, y0 + 4), ((x0 + x1) / 2, y0 - roof), (x1 - 2, y0 + 4)], fill=bg)
+    inner_h = h - (10 if genre.tag_shape == "rect" else 0)
+    img.paste(logo, (int((x0 + x1 - logo.width) / 2), int(y0 + (inner_h - logo.height) / 2) + 1), logo)
+
+
 def _draw_date(img: Image.Image, fonts: _Fonts, date: str) -> Image.Image:
     """制作日: 右上の隅に小さく灰色で (目立つ色は使わない)。"""
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -267,11 +327,27 @@ def render_genre_panel(
     emphasis: Optional[str],
     date: str,
     font_path: Optional[Path],
+    title_font_path: Optional[Path] = None,
+    tag_style: str = TAG_PLAIN,
 ) -> tuple[Image.Image, dict]:
-    """1280x720 のサムネイルと {lines, size, genre, emphasis}。"""
+    """1280x720 のサムネイルと {lines, size, genre, emphasis, title_font, missing_chars, tag_style}。
+
+    font_path は書き出しの字体 (制作日・plain の札)。title_font_path (034) があれば題をその字体で描く。
+    題の字がその字体に無ければ、その回は題も font_path で描く (missing_chars に無かった字)。
+    tag_style "sticker" の札の字は題の字体 (札の言葉の字が無ければ font_path)。
+    """
     g = GENRES[normalize_genre(genre)]
     word = normalize_emphasis(title, emphasis)
     fonts = _Fonts(font_path)
+    missing = missing_chars(title_font_path, title) if title_font_path is not None else ""
+    if missing:
+        logger.warning(f"genre_panel: {title_font_path.name} に無い字 {missing!r} があるため、"
+                       f"この題は {font_path.name if font_path else 'Pillow の既定'} で描きます")
+    use_title_font = title_font_path is not None and not missing
+    title_fonts = _Fonts(title_font_path) if use_title_font else fonts
+    style = tag_style if tag_style in TAG_STYLES else TAG_PLAIN
+    if style != tag_style:
+        logger.warning(f"genre_panel: 知らない thumbnail_tag_style={tag_style!r} のため plain で描きます")
     panel_w = int(W * PANEL_RATIO)
     x_left = panel_w - 60 - 10  # 斜めの境目のいちばん左 (下端) より少し左から
     right = _cover(background.convert("RGB"), W - x_left, H)
@@ -282,8 +358,8 @@ def render_genre_panel(
     draw.line([(panel_w + 30, 0), (panel_w - 60, H)], fill=g.dark, width=10)
 
     x0, y0, x1, y1 = TEXT_BOX
-    lines, size = layout_title(title, fonts, x1 - x0, y1 - y0)
-    font = fonts.get(size)
+    lines, size = layout_title(title, title_fonts, x1 - x0, y1 - y0)
+    font = title_fonts.get(size)
     outline, fatten = stroke_widths(size)
     pitch = int(size * LINE_PITCH)
     block_h = pitch * (len(lines) - 1) + size
@@ -292,9 +368,52 @@ def render_genre_panel(
         baseline = top + i * pitch + int(size * 0.88)
         _draw_spans(draw, x0 + outline + fatten, baseline, line, word, font, (255, 255, 255), g.accent,
                     g.dark, outline, fatten)
-    _draw_tag(img, fonts, g)
+    if style == TAG_STICKER:
+        # 札の字は題の字体 (題で戻っても、札の言葉の字があれば題の字体のまま)
+        tag_ok = title_font_path is not None and not missing_chars(title_font_path, g.label)
+        _draw_tag_sticker(img, _Fonts(title_font_path) if tag_ok else fonts, g)
+    else:
+        _draw_tag(img, fonts, g)
     img = _draw_date(img, fonts, date)
-    return img, {"lines": lines, "size": size, "genre": g.key, "emphasis": word}
+    return img, {
+        "lines": lines, "size": size, "genre": g.key, "emphasis": word,
+        "title_font": (title_font_path.name if use_title_font else (font_path.name if font_path else None)),
+        "missing_chars": missing, "tag_style": style,
+    }
+
+
+def missing_chars(font_path: Path, text: str) -> str:
+    """text のうち font_path の cmap に無い字 (空白・改行は見ない)。読めない字体は全部無い扱い。"""
+    from services import render_fonts
+
+    try:
+        chars = render_fonts.read_font_chars(Path(font_path))
+    except (OSError, ValueError, struct.error) as e:
+        logger.warning(f"genre_panel: {font_path} の cmap を読めません: {e}")
+        return "".join(dict.fromkeys(ch for ch in text if not ch.isspace()))
+    return "".join(dict.fromkeys(ch for ch in text if not ch.isspace() and ord(ch) not in chars))
+
+
+def resolve_title_font(name: Optional[str]) -> Optional[Path]:
+    """video_renderer.thumbnail_title_font (ARG_FONT_DIR からのファイル名) → Path。
+
+    空なら None (書き出しの字体で描く)。ARG_FONT_DIR が無い・ファイルが無い時も None で WARN。
+    """
+    from services import render_fonts
+
+    name = (name or "").strip()
+    if not name:
+        return None
+    font_dir = os.environ.get(render_fonts.ENV_FONT_DIR, "").strip()
+    if not font_dir:
+        logger.warning(f"genre_panel: {render_fonts.ENV_FONT_DIR} が無いため題の字体 {name} を使えません。"
+                       "書き出しの字体で描きます")
+        return None
+    path = Path(font_dir).expanduser() / name
+    if not path.is_file():
+        logger.warning(f"genre_panel: 題の字体 {path} がありません。書き出しの字体で描きます")
+        return None
+    return path
 
 
 def panel_font_path() -> Optional[Path]:
@@ -321,18 +440,23 @@ class GenreThumbnailGenerator:
         genre: Optional[str] = None,
         emphasis: Optional[str] = None,
         date: Optional[str] = None,
+        title_font: str = "",
+        tag_style: str = TAG_PLAIN,
     ) -> Path:
+        """title_font / tag_style は video_renderer.thumbnail_title_font / thumbnail_tag_style (034)。"""
         display = thumbnail_title or title
         with Image.open(background_path) as bg:
             img, info = render_genre_panel(
                 display, bg, genre, emphasis, date or datetime.now().strftime("%Y.%m.%d"), panel_font_path(),
+                title_font_path=resolve_title_font(title_font), tag_style=tag_style or TAG_PLAIN,
             )
+        info["title_font_requested"] = (title_font or "").strip()
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         img.save(output_path, "PNG")
         logger.info(
             f"genre_panel thumbnail: {output_path.name} genre={info['genre']} emphasis={info['emphasis']!r} "
-            f"lines={info['lines']} size={info['size']}px"
+            f"lines={info['lines']} size={info['size']}px font={info['title_font']} tag={info['tag_style']}"
         )
         self.last_info = info
         return output_path

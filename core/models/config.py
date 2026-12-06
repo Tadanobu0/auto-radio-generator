@@ -549,6 +549,12 @@ class VideoRendererConfig(BaseModel):
     thumbnail_style: str = "legacy"
     thumbnail_panel_width: int = 832
     thumbnail_panel_height: int = 1024
+    # genre_panel の題の字体 (034): ARG_FONT_DIR からのファイル名。空 = 書き出しの字体 (BIZ UDPゴシック Bold)。
+    # ファイルが無い・題の字が字体に無い時は、その回だけ書き出しの字体で描く (WARN)
+    thumbnail_title_font: str = ""
+    # genre_panel の札の作り (034): "plain" = 033 の札 (白地に型の色の字) / "sticker" = 札の地を型の濃い色にして
+    # 字は題と同じ字体の白、札ごと強調色の影をずらす
+    thumbnail_tag_style: str = "plain"
     # 章の中の場面分割(1 章を約 scene_target_sec ごとに 1 枚、1〜max_scenes_per_chapter 枚)
     scene_target_sec: float = 90.0
     max_scenes_per_chapter: int = 4
