@@ -1,5 +1,13 @@
 # STATUS
 
+## サムネイルの新しい型の見本(ブリーフ 033)— 2026-12-06 時点
+- 見本づくりのみ。本番のサムネイル(`ThumbnailGenerator`)・設定は変えていない。ブランチ `pm/033`
+- 型: 健康(橙・丸い札・明るい暖色の場面)/ IT(濃い青・角の札・暗い背景に機器の光)/ くらし(緑・屋根の札・部屋と家電)。案: A 縁取り / B 座布団 / C 色面 / R 色面で背景は今の回の物。推奨は C(PM 判断待ち、報告 033 の D1)
+- 一覧画像: `.pm/samples/033/`(回ごと `1_episode_*`、幅 320px の `2_list_*`、推奨の原寸 `3_recommended_C_*`)
+- 道具: `scripts/thumbnail_style_samples.py`(見本と一覧)・`scripts/thumbnail_style_bg.py`(型ごとの背景を ComfyUIClient + overlay で作る)
+- 調べた結果: 11/24 以降が小さく見えるのは、題の長い文節で字が縮む(12/5 は 65px)のと、024 の構図で LLM が淡い壁を選び、それを 0.5 倍に暗くしてぼかすため。ジャンルの材料は ARG の VerifiedScript / ResearchBrief に欄が無く、サムネイルの段まで届いていない
+- テスト: 1198 passed / 31 skipped / 0 failed
+
 ## Mac の書き出し用の overlay・1 枚画像の経路で NVENC を使わない(ブリーフ 032)— 2026-12-05 時点
 - ブランチ `pm/032` に実装済み。main へは未マージ。config.yaml の既定値(Windows の値、`use_gpu: true`)は変えていない
 - `config/mac_render.overlay.yaml` を新規。中身は `video_renderer.use_gpu: false` だけ(Mac の書き出しで常に使う設定の置き場)。**Mac の書き出しは radio_director がこの overlay を常に先頭に重ねる前提**(`config/mac_render.overlay.yaml,config/mac_audio.overlay.yaml`)。radio_director 側の 1 行は別ジョブ

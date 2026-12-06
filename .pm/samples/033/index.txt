@@ -1,0 +1,43 @@
+bold font: /Users/tada/radio-fonts/BIZUDPGothic-Bold.ttf
+regular font (今の型): /Users/tada/radio-fonts/BIZUDPGothic-Regular.ttf
+
+[vitd] genre=health title='冬のビタミンD足りてる？' emphasis='ビタミンD'
+  background (A/B/C): /tmp/arg030_thumb033/bg/vitd_c3.png (768x432)
+  background (R): /Users/tada/arg-render/output/20261205_223812/thumbnail_bg.png
+  current: /Users/tada/arg-render/output/20261205_223812/thumbnail.png  今の型の字の大きさ(見積もり) 65px 行=['冬の', 'ビタミンD足りてる？']
+  A: vitd_A.png 字の大きさ 104px 行=['冬のビタミンD', '足りてる？'] (幅 320px では 26px)
+  B: vitd_B.png 字の大きさ 104px 行=['冬のビタミンD', '足りてる？'] (幅 320px では 26px)
+  C: vitd_C.png 字の大きさ 98px 行=['冬のビタミンD', '足りてる？'] (幅 320px では 24px)
+  R: vitd_R.png 字の大きさ 98px 行=['冬のビタミンD', '足りてる？'] (幅 320px では 24px)
+  今の型は幅 320px で 16px
+
+[ai] genre=it title='AIは1社に決めなくていい' emphasis='1社'
+  background (A/B/C): /tmp/arg030_thumb033/bg/ai_c1.png (768x432)
+  background (R): /Users/tada/arg-render/output/20261204_075258/thumbnail_bg.png
+  current: /Users/tada/arg-render/output/20261204_075258/thumbnail.png  今の型の字の大きさ(見積もり) 95px 行=['AIは1社に', '決めなくていい']
+  A: ai_A.png 字の大きさ 100px 行=['AIは1社に', '決めなくていい'] (幅 320px では 25px)
+  B: ai_B.png 字の大きさ 100px 行=['AIは1社に', '決めなくていい'] (幅 320px では 25px)
+  C: ai_C.png 字の大きさ 94px 行=['AIは1社に', '決めなくていい'] (幅 320px では 24px)
+  R: ai_R.png 字の大きさ 94px 行=['AIは1社に', '決めなくていい'] (幅 320px では 24px)
+  今の型は幅 320px で 24px
+
+[humid] genre=life title='加湿器の選び方と手入れ' emphasis='加湿器'
+  background (A/B/C): /tmp/arg030_thumb033/bg/humid_c2.png (768x432)
+  background (R): /Users/tada/arg-render/output/20261120_070011/thumbnail_bg.png
+  current: /Users/tada/arg-render/output/20261120_070011/thumbnail.png  今の型の字の大きさ(見積もり) 160px 行=['加湿器の', '選び方と', '手入れ']
+  A: humid_A.png 字の大きさ 98px 行=['加湿器の', '選び方と手入れ'] (幅 320px では 24px)
+  B: humid_B.png 字の大きさ 98px 行=['加湿器の', '選び方と手入れ'] (幅 320px では 24px)
+  C: humid_C.png 字の大きさ 94px 行=['加湿器の', '選び方と手入れ'] (幅 320px では 24px)
+  R: humid_R.png 字の大きさ 94px 行=['加湿器の', '選び方と手入れ'] (幅 320px では 24px)
+  今の型は幅 320px で 40px
+
+[phone] genre=health title='寝る前のスマホは悪いのか' emphasis='スマホ'
+  background (A/B/C): /tmp/arg030_thumb033/bg/phone_c3.png (768x432)
+  background (R): /Users/tada/arg-render/output/20261110_034153/thumbnail_bg.png
+  current: /Users/tada/arg-render/output/20261110_034153/thumbnail.png  今の型の字の大きさ(見積もり) 160px 行=['寝る前の', 'スマホは', '悪いのか']
+  A: phone_A.png 字の大きさ 88px 行=['寝る前のスマホは', '悪いのか'] (幅 320px では 22px)
+  B: phone_B.png 字の大きさ 88px 行=['寝る前のスマホは', '悪いのか'] (幅 320px では 22px)
+  C: phone_C.png 字の大きさ 82px 行=['寝る前のスマホは', '悪いのか'] (幅 320px では 20px)
+  R: phone_R.png 字の大きさ 82px 行=['寝る前のスマホは', '悪いのか'] (幅 320px では 20px)
+  今の型は幅 320px で 40px
+
