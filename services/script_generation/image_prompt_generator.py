@@ -907,8 +907,14 @@ RULES:
         script_summary: str,
         topic_title: Optional[str] = None,
         visual_identity: Optional[VisualIdentity] = None,
+        panel_genre: Optional[str] = None,
     ) -> str:
         """Thumbnail background prompt as a concrete scene with room for the title (024).
+
+        panel_genre (033, thumbnail_style "genre_panel"): the same LLM place / objects, but
+        framed for the right panel - portrait, the objects large in the center - with the
+        genre's surface and light (genre_thumbnail.GENRE_LOOK) instead of the LLM surface
+        and the visual identity colors. None = the 024 frame as before.
 
         The fixed frame (front view of a real place, objects in the right third, plain left
         two thirds, no people / writing, brand colors, film look) comes from code; the LLM
@@ -936,7 +942,10 @@ RULES:
         for attempt in range(2):
             parts, reason = await self._ask_thumbnail_parts(message)
             if parts is not None:
-                prompt = self._compose_thumbnail_prompt(*parts, visual_identity)
+                if panel_genre is not None:
+                    prompt = self._compose_thumbnail_panel_prompt(parts[0], parts[1], panel_genre)
+                else:
+                    prompt = self._compose_thumbnail_prompt(*parts, visual_identity)
                 if len(prompt) <= self.MAX_SEGMENT_PROMPT_CHARS:
                     if reasons:
                         logger.warning(f"Thumbnail prompt accepted on retry after: {'; '.join(reasons)}")
@@ -962,6 +971,12 @@ RULES:
             self.warnings = []
         self.warnings.append(warning)
         console.print("[yellow]Using fallback thumbnail prompt[/yellow]")
+        if panel_genre is not None:
+            return self._compose_thumbnail_panel_prompt(
+                "a quiet living room in the evening",
+                "a small wooden side table with one warm table lamp and a ceramic mug",
+                panel_genre,
+            )
         return self._get_fallback_thumbnail_scene_prompt(visual_identity)
 
     async def _ask_thumbnail_parts(
@@ -1041,6 +1056,25 @@ RULES:
             f"flat, smooth and evenly lit, a wide empty area kept clear for a title. "
             f"Quiet natural composition with soft {colors} tones in the light, {aesthetic}, "
             f"shot on Kodak Portra 400 film, subtle film grain, highly detailed"
+        )
+
+    def _compose_thumbnail_panel_prompt(self, place: str, objects: str, genre: str) -> str:
+        """The genre_panel frame (033): portrait, the objects large in the center, the genre look.
+
+        The picture fills the right panel of the thumbnail (about 550 x 720 of 1280 x 720)
+        and is made portrait (832 x 1024 by default) so the main object is never cut off and
+        the panel is scaled down, not up.
+        """
+        from services.media_processing.genre_thumbnail import GENRE_LOOK, normalize_genre
+
+        look = GENRE_LOOK[normalize_genre(genre)]
+        return (
+            f"{self.SEGMENT_PROMPT_PREFIX}"
+            f"a realistic close-up still life photograph in portrait orientation of {objects}, "
+            f"in {place}, seen straight on at eye level, large and centered in the frame, filling most "
+            f"of the frame from side to side, sharp and clearly recognizable. "
+            f"Behind it {look['surface']}. {look['light']}, "
+            f"shot on Kodak Portra 400 film, highly detailed"
         )
 
     def _get_fallback_thumbnail_scene_prompt(

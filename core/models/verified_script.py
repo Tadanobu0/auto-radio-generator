@@ -177,6 +177,16 @@ class VideoMetadata(BaseModel):
         default_factory=list,
         description="参考文献 (空配列 OK、§4.4 既知制約。Mac 側 v2 で対応予定)",
     )
+    # 033 (2026-12-06): サムネイルの型 (genre_panel) 用。どちらも任意で、値は検証で拒否しない
+    # (知らない型・題に含まれない語は services/media_processing/genre_thumbnail.py で無視する)
+    thumbnail_genre: Optional[str] = Field(
+        default=None,
+        description='サムネイルの型 "health" | "it" | "life" (無い・知らない値は life)',
+    )
+    thumbnail_emphasis: Optional[str] = Field(
+        default=None,
+        description="サムネイルで色を変える 1 語 (thumbnail_title の部分文字列。含まれなければ強調なし)",
+    )
 
 
 # ---------------------------------------------------------------------------

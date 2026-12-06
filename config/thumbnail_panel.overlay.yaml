@@ -1,0 +1,19 @@
+# サムネイルの型 genre_panel を入にする設定 (ブリーフ 033, 2026-12-06)
+#
+# 型 (健康 / IT / くらし) の色面に題を大きく置き、右の面に縦長の背景を貼る
+# (services/media_processing/genre_thumbnail.py)。config.yaml の既定は legacy (今までのサムネイル) のまま。
+#
+# 画像段 (images_only) と書き出しの両方に重ねること:
+#   - 画像段: サムネイル背景を縦長 (thumbnail_panel_width x height)・主役を真ん中・型の見た目で作る
+#   - 書き出し: thumbnail.png を genre_panel で描く
+# 例: config_overlay="config/b70.overlay.yaml,config/thumbnail_panel.overlay.yaml" (画像段)
+#     config_overlay="config/mac_render.overlay.yaml,config/mac_audio.overlay.yaml,config/thumbnail_panel.overlay.yaml" (書き出し)
+# 型と強調の語は台本の metadata.thumbnail_genre / thumbnail_emphasis (無ければ くらし・強調なし)。
+#
+# config/mac_render.overlay.yaml に足さなかったのは、032 の試験がその中身を
+# {video_renderer: {use_gpu: false}} だけと固定しているため (既存の試験を変えない)。
+
+video_renderer:
+  thumbnail_style: "genre_panel"
+  thumbnail_panel_width: 832
+  thumbnail_panel_height: 1024
