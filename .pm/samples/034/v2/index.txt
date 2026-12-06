@@ -1,0 +1,114 @@
+# 034 題の字体と札の自作ロゴの見本
+
+## 書体
+[biz] BIZ UDPゴシック Bold(今): /Users/tada/radio-fonts/BIZUDPGothic-Bold.ttf (4.6 MB)
+  family='BIZ UDPGothic' version='Version 1.051'
+  グリフ 13932 / 文字 11741 / JIS 第1水準 2965/2965 / 第2水準 3390/3390 / 常用で 0208 外の 4 字のうち 𠮟塡剝頰
+  2010 年に足された常用漢字 196/196
+  著作権: Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-gothic)
+  Reserved Font Name: 記載なし
+  ライセンス: This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL
+  ライセンス URL: https://scripts.sil.org/OFL
+  入手元: https://github.com/googlefonts/morisawa-biz-ud-gothic
+[dela] Dela Gothic One: /tmp/arg030_fonts034/dl/DelaGothicOne-Regular.ttf (2.5 MB)
+  family='Dela Gothic One' version='Version 1.005'
+  グリフ 9194 / 文字 9030 / JIS 第1水準 2965/2965 / 第2水準 3390/3390 / 常用で 0208 外の 4 字のうち 𠮟塡剝頰
+  2010 年に足された常用漢字 196/196
+  著作権: Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/DelaGothic)
+  Reserved Font Name: 記載なし
+  ライセンス: This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL
+  ライセンス URL: https://scripts.sil.org/OFL
+  入手元: https://github.com/syakuzen/DelaGothic
+[mplus] M PLUS 1p Black: /tmp/arg030_fonts034/dl/MPLUS1p-Black.ttf (1.8 MB)
+  family='M PLUS 1p Black' version='Version 1.062'
+  グリフ 8676 / 文字 8331 / JIS 第1水準 2965/2965 / 第2水準 2071/3390 / 常用で 0208 外の 4 字のうち 𠮟塡剝頰
+  2010 年に足された常用漢字 196/196
+  著作権: Copyright 2016 The M+ Project Authors.
+  Reserved Font Name: 記載なし
+  ライセンス: This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL
+  ライセンス URL: http://scripts.sil.org/OFL
+  入手元: https://github.com/coz-m/MPLUS_FONTS
+[zenkaku] Zen Kaku Gothic Antique Black: /tmp/arg030_fonts034/dl/ZenKakuGothicAntique-Black.ttf (2.3 MB)
+  family='Zen Kaku Gothic Antique Black' version='Version 1.002'
+  グリフ 7792 / 文字 7737 / JIS 第1水準 2965/2965 / 第2水準 3390/3390 / 常用で 0208 外の 4 字のうち なし
+  2010 年に足された常用漢字 192/196 欠け: 𠮟塡剝頰
+  著作権: Copyright 2022 The Zen Project Authors (https://github.com/googlefonts/zen-kakugothic)
+  Reserved Font Name: 記載なし
+  ライセンス: This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL
+  ライセンス URL: https://scripts.sil.org/OFL
+  入手元: https://github.com/googlefonts/zen-kakugothic
+[mochiy] Mochiy Pop One: /tmp/arg030_fonts034/dl/MochiyPopOne-Regular.ttf (5.2 MB)
+  family='Mochiy Pop One' version='Version 2.000'
+  グリフ 16908 / 文字 14293 / JIS 第1水準 2965/2965 / 第2水準 3390/3390 / 常用で 0208 外の 4 字のうち 𠮟塡剝頰
+  2010 年に足された常用漢字 196/196
+  著作権: Copyright 2020 The MochiyPop Project Authors (https://github.com/fontdasu/Mochiypop)
+  Reserved Font Name: 記載なし
+  ライセンス: This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL
+  ライセンス URL: https://scripts.sil.org/OFL
+  入手元: https://github.com/fontdasu/Mochiypop
+[rocknroll] RocknRoll One: /tmp/arg030_fonts034/dl/RocknRollOne-Regular.ttf (2.7 MB)
+  family='RocknRoll One' version='Version 1.100'
+  グリフ 9362 / 文字 8230 / JIS 第1水準 2965/2965 / 第2水準 3390/3390 / 常用で 0208 外の 4 字のうち 塡剝頰
+  2010 年に足された常用漢字 195/196 欠け: 𠮟
+  著作権: Copyright 2020 The RocknRoll Project Authors (https://github.com/fontworks-fonts/RocknRoll)
+  Reserved Font Name: 記載なし
+  ライセンス: This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL
+  ライセンス URL: https://scripts.sil.org/OFL
+  入手元: https://github.com/fontworks-fonts/RocknRoll
+[noto] Noto Sans JP Black: 無し (NotoSansJP-Black.ttf / NotoSansJP-Black.otf が /tmp/arg030_fonts034/dl, /Users/tada/radio-fonts に無い)
+
+一律の改造の元: zenkaku / 札の自作ロゴの元: zenkaku
+
+## 題の字体 (札は今のまま)
+[biz] BIZ UDPゴシック Bold(今)
+  vitd '冬のビタミンD足りてる？' 136px (幅 320px で 34.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 166px (幅 320px で 41.5px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+[dela] Dela Gothic One
+  vitd '冬のビタミンD足りてる？' 132px (幅 320px で 33.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 164px (幅 320px で 41.0px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+[mplus] M PLUS 1p Black
+  vitd '冬のビタミンD足りてる？' 132px (幅 320px で 33.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 164px (幅 320px で 41.0px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+[zenkaku] Zen Kaku Gothic Antique Black
+  vitd '冬のビタミンD足りてる？' 132px (幅 320px で 33.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 164px (幅 320px で 41.0px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+[mochiy] Mochiy Pop One
+  vitd '冬のビタミンD足りてる？' 132px (幅 320px で 33.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 164px (幅 320px で 41.0px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+[rocknroll] RocknRoll One
+  vitd '冬のビタミンD足りてる？' 132px (幅 320px で 33.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 164px (幅 320px で 41.0px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+[zenkaku+fat] Zen Kaku Gothic Antique Black + 太さ — 一律の改造: 太さを足す (字と同じ色の縁取りを size/90 → size/50。外の角も少し丸くなる)
+  vitd '冬のビタミンD足りてる？' 132px (幅 320px で 33.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 164px (幅 320px で 41.0px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+[zenkaku+round] Zen Kaku Gothic Antique Black + 角丸 — 一律の改造: 角を丸める (字の形を size/70 でぼかして切り直す。内外の角が丸ゴ風に。太さは今のまま)
+  vitd '冬のビタミンD足りてる？' 132px (幅 320px で 33.0px) 行=['冬の', 'ビタミンD', '足りてる？']
+  ai 'AIは1社に絞らない' 164px (幅 320px で 41.0px) 行=['AIは', '1社に', '絞らない']
+  humid '加湿器の選び方と手入れ' 164px (幅 320px で 41.0px) 行=['加湿器の', '選び方と', '手入れ']
+  phone '寝る前のスマホは悪いのか' 164px (幅 320px で 41.0px) 行=['寝る前の', 'スマホは', '悪いのか']
+
+## 札の案 (書体ごとに 1 段。左から T1 健康・IT・くらし / T2 健康・IT・くらし / T4 健康・IT・くらし)
+  now: 今(033 の札。BIZ UDPゴシック Bold)
+  T1: T1 まる太: 字を少し太らせて角を丸める
+  T2: T2 斜め段影: 右に傾けて、型の濃い色の影を右下にずらして敷く
+  T4: T4 ステッカー: 字は書体のまま白、札の地を型の濃い色にして、札ごと強調色の影を右下にずらす
+
+## 推奨: 題 Mochiy Pop One + 札 T4 ステッカー: 字は書体のまま白、札の地を型の濃い色にして、札ごと強調色の影を右下にずらす
+  3_recommended_vitd.png 132px 行=['冬の', 'ビタミンD', '足りてる？'] 背景=/tmp/arg030_thumb033/bg_v2/vitd_c3.png
+  3_recommended_ai.png 164px 行=['AIは', '1社に', '絞らない'] 背景=/tmp/arg030_thumb033/bg_v3/ai_c2.png
+  3_recommended_humid.png 164px 行=['加湿器の', '選び方と', '手入れ'] 背景=/tmp/arg030_thumb033/bg_v2/humid_c2.png
+  3_recommended_phone.png 164px 行=['寝る前の', 'スマホは', '悪いのか'] 背景=/tmp/arg030_thumb033/bg_v2/phone_c1.png

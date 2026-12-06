@@ -177,6 +177,14 @@ def jis_kanji(levels: tuple) -> list[str]:
 
 # 常用漢字 (2010) のうち JIS X 0208 に無い字形の 4 字 (JIS X 0213 で入った物)
 JOYO_OUTSIDE_0208 = ["\U00020B9F", "塡", "剝", "頰"]
+# 2010 年の改定で足された常用漢字 196 字 (第 2 水準の字が多く、ここが欠けやすい)
+JOYO_2010 = (
+    "挨曖宛嵐畏萎椅彙茨咽淫唄鬱怨媛艶旺岡臆俺苛牙瓦楷潰諧崖蓋骸柿顎葛釜鎌韓玩伎亀毀畿臼嗅巾僅錦惧串窟熊"
+    "詣憬稽隙桁拳鍵舷股虎錮勾梗喉乞傲駒頃痕沙挫采塞埼柵刹拶斬恣摯餌鹿\U00020B9F嫉腫呪袖羞蹴憧拭尻芯腎須裾"
+    "凄醒脊戚煎羨腺詮箋膳狙遡曽爽痩踪捉遜汰唾堆戴誰旦綻緻酎貼嘲捗椎爪鶴諦溺塡妬賭藤瞳栃頓貪丼那奈梨謎鍋"
+    "匂虹捻罵剝箸氾汎阪斑眉膝肘阜訃蔽餅璧蔑哺蜂貌頰睦勃昧枕蜜冥麺冶弥闇喩湧妖瘍沃拉辣藍璃慄侶瞭瑠呂賂弄"
+    "籠麓脇"
+)
 
 
 def font_report(path: Path) -> dict:
@@ -193,6 +201,8 @@ def font_report(path: Path) -> dict:
         "jis1": (sum(ord(c) in chars for c in j1), len(j1)),
         "jis2": (sum(ord(c) in chars for c in j2), len(j2)),
         "joyo_extra": "".join(c for c in JOYO_OUTSIDE_0208 if ord(c) in chars),
+        "joyo2010": (sum(ord(c) in chars for c in JOYO_2010), len(JOYO_2010)),
+        "joyo2010_missing": "".join(c for c in JOYO_2010 if ord(c) not in chars),
         "copyright": names.get(0, ""),
         "family": names.get(1, ""),
         "version": names.get(5, ""),
@@ -261,8 +271,9 @@ TAG_PLANS = {
     "now": "今(033 の札。BIZ UDPゴシック Bold)",
     "T1": "T1 まる太: 字を少し太らせて角を丸める",
     "T2": "T2 斜め段影: 右に傾けて、型の濃い色の影を右下にずらして敷く",
-    "T3": "T3 二色割り: 字の上半分を型の色、下半分を濃い色に塗り分け、字の下に同じ色の線",
+    "T4": "T4 ステッカー: 字は書体のまま白、札の地を型の濃い色にして、札ごと強調色の影を右下にずらす",
 }
+# 034 v2 (PM 12/6 19:51): T3 二色割りは「IT」が折れた字に見えるので外した
 TAG_SCALE = 4  # 札の字は 4 倍の大きさで作って縮める
 
 
@@ -308,16 +319,6 @@ def tag_logo(plan: str, label: str, font_path: Path, color: tuple, dark: tuple, 
         # 影は字の中の白い隙間に入らないよう、字の外側だけに敷く
         layer.paste(dark + (255,), mask=ImageChops.subtract(shadow, _grow(m, max(2, s // 60))))
         layer.paste(color + (255,), mask=m)
-    elif plan == "T3":
-        m = glyph_mask(s // 60)
-        box = m.getbbox() or (0, 0, w, h)
-        split = int(box[1] + (box[3] - box[1]) * 0.56)
-        lower = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(lower).rectangle((0, split, w, h), fill=255)
-        layer.paste(color + (255,), mask=m)
-        layer.paste(dark + (255,), mask=ImageChops.multiply(m, lower))
-        bar_y = box[3] + s // 14
-        ImageDraw.Draw(layer).rectangle((box[0], bar_y, box[2], bar_y + s // 12), fill=color + (255,))
     else:
         m = glyph_mask(TAG_SCALE)
         layer.paste(color + (255,), mask=m)
@@ -338,12 +339,28 @@ def make_draw_tag(plan: str, tag_font: Path, biz_font: Path):
     def draw_tag(img, fonts, genre):
         if plan == "now":
             return gt_original["_draw_tag"](img, gt._Fonts(biz_font), genre)
-        logo = tag_logo(plan, genre.label, tag_font, genre.base, genre.dark)
         draw = ImageDraw.Draw(img)
         pad_x, h = 30, 82
         x0, y0 = 36, 32
+        if plan == "T4":
+            logo = tag_logo(plan, genre.label, tag_font, (255, 255, 255), genre.dark, height=52)
+        else:
+            logo = tag_logo(plan, genre.label, tag_font, genre.base, genre.dark)
         x1, y1 = x0 + logo.width + pad_x * 2, y0 + h
         bg, edge = (255, 255, 255), genre.dark
+        if plan == "T4":
+            # 札の形は型ごとのまま、地を濃い色に。札ごと強調色の影を右下にずらす (ステッカー風)
+            bg, edge = genre.dark, (255, 255, 255)
+            sh = 8
+            shadow = [(x0 - 4 + sh, y0 - 4 + sh, x1 + 4 + sh, y1 + 4 + sh)]
+            if genre.tag_shape == "pill":
+                draw.rounded_rectangle(shadow[0], radius=h // 2 + 4, fill=genre.accent)
+            elif genre.tag_shape == "rect":
+                draw.rectangle(shadow[0], fill=genre.accent)
+            else:
+                draw.rounded_rectangle(shadow[0], radius=16, fill=genre.accent)
+                draw.polygon([(x0 - 4 + sh, y0 + 2 + sh), ((x0 + x1) / 2 + sh, y0 - 26 - 6 + sh),
+                              (x1 + 4 + sh, y0 + 2 + sh)], fill=genre.accent)
         if genre.tag_shape == "pill":
             draw.rounded_rectangle((x0 - 4, y0 - 4, x1 + 4, y1 + 4), radius=h // 2 + 4, fill=edge)
             draw.rounded_rectangle((x0, y0, x1, y1), radius=h // 2, fill=bg)
@@ -439,6 +456,8 @@ def main(argv=None) -> int:
     parser.add_argument("--tag-font", default="", help="札の自作ロゴの元にする書体の key (既定は --effect-base と同じ)")
     parser.add_argument("--recommend-font", default="", help="推奨の題の書体の key (改造は <key>+fat の形)")
     parser.add_argument("--recommend-tag", default="T1")
+    parser.add_argument("--effects", default="fat,round", help="一律の改造 (fat / round をカンマで)")
+    parser.add_argument("--tag-plans", default="T1,T2,T4", help="札の案 (書体ごとに並べる)")
     args = parser.parse_args(argv)
 
     import thumbnail_style_samples as samples
@@ -462,7 +481,7 @@ def main(argv=None) -> int:
     base_key = args.effect_base or next(k for k in ("dela", "mplus", "biz") if k in found)
     tag_key = args.tag_font or base_key
     variants = [c for c, _ in found.values()]
-    for eff in EFFECTS:
+    for eff in [e for e in args.effects.split(",") if e]:
         c, _p = found[base_key]
         variants.append(Candidate(f"{base_key}+{eff}", f"{c.name} + {'太さ' if eff == 'fat' else '角丸'}",
                                   c.files, c.source, effect=eff, base=base_key))
@@ -477,7 +496,10 @@ def main(argv=None) -> int:
             f"  family={r['family']!r} version={r['version']!r}",
             f"  グリフ {r['glyphs']} / 文字 {r['chars']} / JIS 第1水準 {r['jis1'][0]}/{r['jis1'][1]} "
             f"/ 第2水準 {r['jis2'][0]}/{r['jis2'][1]} / 常用で 0208 外の 4 字のうち {r['joyo_extra'] or 'なし'}",
+            f"  2010 年に足された常用漢字 {r['joyo2010'][0]}/{r['joyo2010'][1]}"
+            + (f" 欠け: {r['joyo2010_missing']}" if r["joyo2010_missing"] else ""),
             f"  著作権: {r['copyright']}",
+            f"  Reserved Font Name: {'有り' if 'Reserved Font Name' in r['copyright'] + r['license'] else '記載なし'}",
             f"  ライセンス: {r['license'][:300]}",
             f"  ライセンス URL: {r['license_url']}",
             f"  入手元: {cand.source}",
@@ -492,9 +514,10 @@ def main(argv=None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     tmp = args.out / "_tmp.png"
 
-    def render(ep, var: Candidate, tag_plan: str, out_path: Path) -> tuple[Image.Image, dict, tuple]:
+    def render(ep, var: Candidate, tag_plan: str, out_path: Path, tag_font_key: str = ""
+               ) -> tuple[Image.Image, dict, tuple]:
         title_font = found[var.base or var.key][1]
-        tag_font = found[tag_key][1]
+        tag_font = found[tag_font_key or tag_key][1]
         with patched(title_font, var.effect, tag_plan, tag_font, biz) as gt:
             gen = gt.GenreThumbnailGenerator()
             gen.generate(title=ep.video_title, background_path=bgs[ep.key], output_path=out_path,
@@ -526,29 +549,33 @@ def main(argv=None) -> int:
     vstack(zooms, gap=10, bg=(60, 60, 60)).save(args.out / "4_zoom_kanji.jpg", quality=90)
     index.append("")
 
-    # 2. 札の案 (題は今の BIZ のまま。札だけ替える)
-    index.append(f"## 札の案 (元の書体: {found[tag_key][0].name})")
+    # 2. 札の案: 書体ごとに 1 段、案 (plan) ごとに 健康・IT・くらし の 3 枚 (札の字は題と同じ書体)
+    plans = [p for p in args.tag_plans.split(",") if p]
+    index.append("## 札の案 (書体ごとに 1 段。左から " + " / ".join(f"{p} 健康・IT・くらし" for p in plans) + ")")
+    index += [f"  {p}: {TAG_PLANS[p]}" for p in ["now", *plans]]
     rows = []
     tag_eps = {g: next(e for e in eps if e.genre == g) for g in ("health", "it", "life")}
-    biz_var = next(v for v in variants if v.key == "biz")
-    for plan, desc in TAG_PLANS.items():
-        index.append(f"  {plan}: {desc}")
-        bigs, smalls = [], []
-        for g in ("health", "it", "life"):
-            ep = tag_eps[g]
-            img, _info, _box = render(ep, biz_var, plan, tmp)
-            bigs.append(img.crop((0, 0, 420, 140)).resize((630, 210), Image.Resampling.LANCZOS))
-            smalls.append(img.resize((320, 180), Image.Resampling.LANCZOS))
-        row = samples.hstack(bigs + smalls, gap=10, bg=(24, 24, 24))
-        rows.append(vstack([text_bar(ui, desc, row.width, h=52, size=30), row], gap=0))
-    vstack(rows, gap=14, bg=(60, 60, 60)).save(args.out / "2_tag_logos.jpg", quality=90)
+    tag_rows = [("now", next(v for v in variants if v.key == "biz"), ["now"])]
+    tag_rows += [(v.key, v, plans) for v in variants if not v.effect]
+    cw, ch = 330, 136
+    for key, var, row_plans in tag_rows:
+        crops = []
+        for plan in row_plans:
+            for g in ("health", "it", "life"):
+                img, _info, _box = render(tag_eps[g], var, plan, tmp, tag_font_key=var.key)
+                crops.append(img.crop((0, 0, cw, ch)))
+        row = samples.hstack(crops, gap=6, bg=(24, 24, 24))
+        name = TAG_PLANS["now"] if key == "now" else f"{var.name}: " + " / ".join(plans)
+        rows.append(vstack([text_bar(ui, name, max(row.width, 900), h=46, size=28), row], gap=0))
+    vstack(rows, gap=12, bg=(60, 60, 60)).save(args.out / "2_tag_logos.jpg", quality=90)
     index.append("")
 
-    # 3. 推奨の原寸
+    # 3. 推奨の原寸 (札の字も題と同じ書体)
     rec = next(v for v in variants if v.key == rec_key)
     index.append(f"## 推奨: 題 {rec.name} + 札 {TAG_PLANS[args.recommend_tag]}")
     for ep in eps:
-        _img, info, _box = render(ep, rec, args.recommend_tag, args.out / f"3_recommended_{ep.key}.png")
+        _img, info, _box = render(ep, rec, args.recommend_tag, args.out / f"3_recommended_{ep.key}.png",
+                                  tag_font_key=rec.base or rec.key)
         index.append(f"  3_recommended_{ep.key}.png {info['size']}px 行={info['lines']} 背景={bgs[ep.key]}")
     tmp.unlink(missing_ok=True)
 

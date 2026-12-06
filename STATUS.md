@@ -1,11 +1,11 @@
 # STATUS
 
 ## サムネイルの題の字体・札の自作ロゴの見本(ブリーフ 034)— 2026-12-06 時点
-- 一部完了。本番のコード・既定・既存テストは変えていない。ブランチ `pm/034`
-- 道具: `scripts/thumbnail_font_samples.py`(main の GenreThumbnailGenerator で、字体・一律の改造・札だけを道具の中で差し替えて描く。書体の cmap・name を読んで収録字数とライセンスの記載を index.txt に出す)
-- 見本: `.pm/samples/034/`。候補の書体ファイルが手元に無く入手もできなかったため、題は BIZ UDPゴシック Bold と改造 2 種(太さ size/50・角丸 size/70)だけ。太さは「寝」が潰れる、角丸は効きが小さい
-- 札の自作ロゴ: T1 まる太 / T2 斜め段影 / T3 二色割り。今の推奨は T3(「健康」が潰れず 3 枚揃う)
-- 待ち: 書体ファイルの入手(報告 034 の D1)。置けば `--cand-dir` で同じ道具を流すだけ
+- 見本まで完了(PM 12/6 19:51 の追加指示まで)。本番のコード・既定・既存テストは変えていない。ブランチ `pm/034`
+- 道具: `scripts/thumbnail_font_samples.py`(main の GenreThumbnailGenerator で、字体・一律の改造・札だけを道具の中で差し替えて描く。書体の cmap・name を読んで収録字数・常用漢字・ライセンス・RFN を index.txt に出す)
+- 書体: Dela Gothic One・M PLUS 1p Black・Zen Kaku Gothic Antique Black・Mochiy Pop One・RocknRoll One を `arg-font-fetch` で /tmp/arg030_fonts034/dl に。全部 OFL 1.1・RFN なし。M PLUS は JIS 第2水準が 1,319 字欠け、Zen Kaku は常用の 𠮟塡剝頰、RocknRoll は 𠮟 が無い
+- 見本 v2: `.pm/samples/034/v2/`。推奨は題 Mochiy Pop One + 札 T4 ステッカー(字は書体のまま白・札の地を濃い色・札ごと強調色の影)。PM の判断待ち(報告 034 の D1)
+- 一律の改造(太さ・角丸)は Black の書体では「寝」が潰れる。札の T1・T2 も「健康」が詰まる。T3 は PM の指示で外した
 - テスト: 1230 passed / 31 skipped / 0 failed
 
 ## サムネイルの型 genre_panel(ブリーフ 033)— 2026-12-06 時点
