@@ -55,9 +55,26 @@ EPISODE_OBJECTS = {
 }
 
 
-def build_prompt(prefix: str, genre: str, objects: str) -> str:
+# v2 (PM 12/6 の直し): 色面の右の面 (縦長) だけを最初から縦長で作る。主役を真ん中に大きく置くので、
+# 右の面に貼るときに切り出しで主役が外れない。大きめに作って縮めて貼るので、拡大でぼけない
+PORTRAIT_FRAME = (
+    "a realistic close-up still life photograph in portrait orientation, seen straight on at eye level: "
+    "{objects}, large and centered in the frame, filling most of the frame from side to side, "
+    "sharp and clearly recognizable. Behind it {surface}. {light}, shot on Kodak Portra 400 film, highly detailed"
+)
+
+PORTRAIT_OBJECTS = {
+    "vitd": ("health", "a white ceramic plate with a grilled salmon fillet and a small clear glass supplement bottle on a kitchen counter by a sunny window"),
+    "ai": ("it", "an open laptop with a glowing blank screen on a dark desk"),
+    "humid": ("life", "one white ultrasonic humidifier releasing a soft plume of mist on a light wooden shelf"),
+    "phone": ("health", "one smartphone with a dark blank screen standing upright on a small wooden bedside table in the foreground, a small glowing table lamp behind it"),
+}
+
+
+def build_prompt(prefix: str, genre: str, objects: str, portrait: bool = False) -> str:
     look = GENRE_LOOK[genre]
-    return prefix + FRAME.format(objects=objects, surface=look["surface"], light=look["light"])
+    frame = PORTRAIT_FRAME if portrait else FRAME
+    return prefix + frame.format(objects=objects, surface=look["surface"], light=look["light"])
 
 
 async def run(args) -> int:
@@ -69,14 +86,18 @@ async def run(args) -> int:
 
     config = load_config(overlay=args.overlay)
     client = ComfyUIClient(config)
+    if args.size:
+        # 大きさだけ替える (送り先・workflow・steps・cfg・sampler は overlay のまま)
+        client.width, client.height = (int(v) for v in args.size.lower().split("x"))
     print(f"ComfyUI: {client.base_url} {client.width}x{client.height} steps={client.steps}")
     prefix = ImagePromptGenerator.SEGMENT_PROMPT_PREFIX
     args.out.mkdir(parents=True, exist_ok=True)
     log = []
-    keys = args.only or list(EPISODE_OBJECTS)
+    table = PORTRAIT_OBJECTS if args.portrait else EPISODE_OBJECTS
+    keys = args.only or list(table)
     for key in keys:
-        genre, objects = EPISODE_OBJECTS[key]
-        prompt = build_prompt(prefix, genre, objects)
+        genre, objects = table[key]
+        prompt = build_prompt(prefix, genre, objects, portrait=args.portrait)
         log += [f"[{key}] genre={genre}", prompt, ""]
         paths = []
         for k in range(1, args.count + 1):
@@ -86,10 +107,12 @@ async def run(args) -> int:
             print(f"wrote {path}")
         shutil.copyfile(paths[0], args.out / f"{key}.png")
         # 一覧 (横に並べるだけ。番号は左から c1, c2, ...)
-        images = [Image.open(p).convert("RGB").resize((640, 360)) for p in paths]
-        sheet = Image.new("RGB", (650 * len(images) - 10, 360), (0, 0, 0))
+        images = [Image.open(p).convert("RGB") for p in paths]
+        images = [img.resize((round(img.width * 360 / img.height), 360)) for img in images]
+        cell = images[0].width + 10
+        sheet = Image.new("RGB", (cell * len(images) - 10, 360), (0, 0, 0))
         for i, img in enumerate(images):
-            sheet.paste(img, (i * 650, 0))
+            sheet.paste(img, (i * cell, 0))
         sheet.save(args.out / f"{key}_sheet.jpg", quality=88)
     (args.out / "prompts.txt").write_text("\n".join(log), encoding="utf-8")
     return 0
@@ -102,6 +125,8 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, default=3)
     parser.add_argument("--seed", type=int, default=33000)
     parser.add_argument("--only", nargs="*", default=None)
+    parser.add_argument("--portrait", action="store_true", help="色面の右の面用に、主役を真ん中に置いた縦長で作る (v2)")
+    parser.add_argument("--size", default="", help="大きさを替える。例: 832x1024")
     args = parser.parse_args(argv)
     return asyncio.run(run(args))
 

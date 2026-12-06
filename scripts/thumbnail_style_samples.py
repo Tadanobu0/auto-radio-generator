@@ -379,6 +379,174 @@ def render(plan: str, ep: Episode, bg: Image.Image, fonts: Fonts, focus=None, st
 
 
 # ---------------------------------------------------------------------------
+# v2 (PM 12/6 16:07 の直し): C の字を大きく・主役を右の面に・右の面をぼかさない
+# ---------------------------------------------------------------------------
+V2_PANEL = 0.62  # 色面の幅 (C と同じ)
+V2_LINE_PITCH = 1.10  # 行送り (字の大きさに対する比)
+# 札 (下端 y=114) の下から下端の手前まで。右は色面の斜めの境目 (上で x=823、下で x=733) の手前の x=716。
+# 文字の塊は上下の真ん中に置くので、いちばん下の行でも境目まで 20px 以上空く
+V2_TEXT_BOX = (36, 132, 716, H - 30)
+
+
+def cut_points(title: str) -> tuple[set, set]:
+    """(文節の切れ目, 字の種類の変わり目)。split_two_lines と同じ決まり。"""
+    from budoux import load_default_japanese_parser
+
+    budoux_cuts, pos = set(), 0
+    for chunk in load_default_japanese_parser().parse(title)[:-1]:
+        pos += len(chunk)
+        budoux_cuts.add(pos)
+
+    def kind(ch: str) -> str:
+        if ch.isascii() and ch.isalnum():
+            return "latin"
+        if "゠" <= ch <= "ヿ":
+            return "kata"
+        return "other"
+
+    class_cuts = {
+        i for i in range(1, len(title))
+        if kind(title[i - 1]) != kind(title[i])
+        and title[i] not in "ー・、。？！?!）」ぁぃぅぇぉっゃゅょァィゥェォッャュョ"
+        and {kind(title[i - 1]), kind(title[i])} != {"latin", "kata"}
+    }
+    # て形の後 (「決めなくて|いい」「使って|みた」)。BudouX が 1 つの文節にまとめる所
+    te_cuts = {
+        i for i in range(2, len(title) - 1)
+        if title[i - 1] in "てで" and "぀" <= title[i] <= "ゟ"
+        and title[i] not in "ぁぃぅぇぉっゃゅょ"
+    }
+    return budoux_cuts, class_cuts | te_cuts
+
+
+def v2_metrics(size: int) -> tuple[int, int]:
+    """(縁の太さ, 太らせる幅)。C と同じ比。"""
+    return max(5, size // 18), max(2, size // 40)
+
+
+def v2_fit(fonts: Fonts, lines: list[str], max_w: int, max_h: int) -> int:
+    """縁を含めて箱に収まる一番大きい字の大きさ。"""
+    for size in range(240, 59, -2):
+        font = fonts.get(size)
+        outline, fatten = v2_metrics(size)
+        width = max(font.getlength(line) for line in lines) + 2 * (outline + fatten)
+        height = size * (V2_LINE_PITCH * (len(lines) - 1) + 1) + 2 * (outline + fatten)
+        if width <= max_w and height <= max_h:
+            return size
+    return 60
+
+
+def v2_layout(title: str, fonts: Fonts, max_w: int, max_h: int) -> tuple[list[str], int]:
+    """1〜3 行の分け方のうち、字が一番大きくなる物。
+
+    切れ目は文節を優先し、字の種類の変わり目は字が 1 割以上大きくなるときだけ使う。
+    1 字だけの行は作らない。大きさが同じなら行の少ない方。
+    """
+    from itertools import combinations
+
+    budoux_cuts, class_cuts = cut_points(title)
+
+    def best(cuts: set):
+        result = None
+        for n in (1, 2, 3):
+            for chosen in combinations(sorted(cuts), n - 1):
+                edges = [0, *chosen, len(title)]
+                lines = [title[a:b] for a, b in zip(edges, edges[1:])]
+                if n > 1 and min(len(line) for line in lines) < 2:
+                    continue
+                size = v2_fit(fonts, lines, max_w, max_h)
+                if result is None or size > result[1]:
+                    result = (lines, size)
+        return result
+
+    by_budoux = best(budoux_cuts)
+    by_all = best(budoux_cuts | class_cuts)
+    if by_all[1] >= by_budoux[1] * 1.1:
+        return by_all
+    return by_budoux
+
+
+def render_v2(ep: Episode, right_bg: Image.Image, fonts: Fonts) -> tuple[Image.Image, dict]:
+    """直した C。右の面は縦長で作った背景 (主役が真ん中) を縮めて貼る (拡大しない)。"""
+    genre = GENRES[ep.genre]
+    panel_w = int(W * V2_PANEL)
+    x_left = panel_w - 60 - 10  # 斜めの境目のいちばん左 (下端) より少し左から
+    right = cover(right_bg, W - x_left, H, zoom=1.0, focus=(0.5, 0.5))
+    scale = max((W - x_left) / right_bg.width, H / right_bg.height)
+    img = Image.new("RGB", (W, H), genre.base)
+    img.paste(ImageEnhance.Color(right).enhance(1.08), (x_left, 0))
+    draw = ImageDraw.Draw(img)
+    draw.polygon([(0, 0), (panel_w + 30, 0), (panel_w - 60, H), (0, H)], fill=genre.base)
+    draw.line([(panel_w + 30, 0), (panel_w - 60, H)], fill=genre.dark, width=10)
+
+    x0, y0, x1, y1 = V2_TEXT_BOX
+    lines, size = v2_layout(ep.title, fonts, x1 - x0, y1 - y0)
+    font = fonts.get(size)
+    outline, fatten = v2_metrics(size)
+    pitch = int(size * V2_LINE_PITCH)
+    block_h = pitch * (len(lines) - 1) + size
+    top = y0 + (y1 - y0 - block_h) // 2
+    for i, line in enumerate(lines):
+        baseline = top + i * pitch + int(size * 0.88)
+        draw_spans(draw, x0 + outline + fatten, baseline, line, ep.emphasis, font, (255, 255, 255), genre.accent,
+                   outline=genre.dark, outline_w=outline, fatten=fatten)
+    draw_tag(img, fonts, genre, inverted=True)
+    draw_date(img, fonts, ep.date)
+    return img, {"lines": lines, "size": size, "right_scale": scale}
+
+
+V2_PICKS = {"vitd": 3, "ai": 3, "humid": 2, "phone": 1}
+
+
+def main_v2(args, fonts: Fonts, regular: Path) -> int:
+    """v2 の見本: 直した C の原寸 4 枚と、一覧の大きさで「今の型 / 前回の C / 直した C」を並べた 1 枚。"""
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    picks = {**V2_PICKS, **{k: int(v) for k, v in (p.split("=") for p in args.bg_pick.split(",") if p)}}
+    # 前回 (v1) の C: コミットした原寸と、その index.txt の字の大きさ (背景の /tmp は消えたため作り直さない)
+    import re
+
+    prev_sizes = {}
+    for line in (args.prev_dir / "index.txt").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\s+C: (\w+)_C\.png 字の大きさ (\d+)px 行=(.*?) \(", line)
+        if m:
+            prev_sizes[m.group(1)] = (int(m.group(2)), m.group(3))
+    index = [f"bold font: {fonts.bold}", "幅 320px での字の大きさ (px) = 原寸の字の大きさ ÷ 4", ""]
+    table = ["| 回 | 今の型 | 前回の C | 直した C | 直した C の行 |", "|---|---|---|---|---|"]
+    cols = {"current": [], "prev": [], "v2": []}
+    for ep in EPISODES:
+        run = args.render_out / ep.run
+        current = Image.open(run / "thumbnail.png").convert("RGB")
+        cur_size, cur_lines = current_font_size(ep.title, regular)
+        prev = Image.open(args.prev_dir / f"3_recommended_C_{ep.key}.png").convert("RGB")
+        prev_info = {"size": prev_sizes[ep.key][0], "lines": prev_sizes[ep.key][1]}
+        right_path = args.bg_dir / f"{ep.key}_c{picks[ep.key]}.png"
+        right_bg = Image.open(right_path).convert("RGB")
+        new, info = render_v2(ep, right_bg, fonts)
+        new.save(out / f"C2_{ep.key}.png")
+        cols["current"].append((ep, current))
+        cols["prev"].append((ep, prev))
+        cols["v2"].append((ep, new))
+        index.append(f"[{ep.key}] {ep.title!r} 右の面: {right_path} ({right_bg.width}x{right_bg.height}、"
+                     f"{info['right_scale']:.2f} 倍で貼った)")
+        index.append(f"  今の型 {cur_size}px {cur_lines} / 前回の C {prev_info['size']}px {prev_info['lines']}"
+                     f" / 直した C {info['size']}px {info['lines']}")
+        table.append(f"| {ep.key} {ep.title} | {cur_size / 4:.1f} | {prev_info['size'] / 4:.1f} | "
+                     f"{info['size'] / 4:.1f} | {' / '.join(info['lines'])} |")
+    sheet = hstack([
+        list_column(fonts, "今の型", cols["current"], with_titles=True),
+        list_column(fonts, "前回の C", cols["prev"], with_titles=True),
+        list_column(fonts, "直した C", cols["v2"], with_titles=True),
+    ])
+    sheet.save(out / "compare_list.jpg", quality=90)
+    index += ["", *table]
+    (out / "index.txt").write_text("\n".join(index) + "\n", encoding="utf-8")
+    print("\n".join(index))
+    print(f"wrote {out}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # 今の型の字の大きさ (ThumbnailGenerator._draw_title_text と同じ計算で見積もる)
 # ---------------------------------------------------------------------------
 def current_font_size(title: str, regular: Path) -> tuple[int, list[str]]:
@@ -477,12 +645,18 @@ def main(argv=None) -> int:
     parser.add_argument("--bg-pick", default="", help="使う候補の番号。例: vitd=3,ai=1")
     parser.add_argument("--recommend", default="C", help="原寸を 3_recommended_* に写す案")
     parser.add_argument("--lean", action="store_true", help="full/・current/ を書かず、一覧と推奨の原寸だけ書く")
+    parser.add_argument("--v2", action="store_true",
+                        help="直した C (v2) を作る。--bg-dir は縦長の背景 (thumbnail_style_bg.py --portrait)、"
+                             "--prev-dir は前回の見本 (3_recommended_C_*.png と index.txt)")
+    parser.add_argument("--prev-dir", type=Path, default=ROOT / ".pm" / "samples" / "033")
     args = parser.parse_args(argv)
     picks = {k: int(v) for k, v in (p.split("=") for p in args.bg_pick.split(",") if p)}
 
     bold = find_font(args.font_dir)
     regular = args.font_dir / "BIZUDPGothic-Regular.ttf"
     fonts = Fonts(bold)
+    if args.v2:
+        return main_v2(args, fonts, regular)
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     if not args.lean:
