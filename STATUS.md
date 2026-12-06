@@ -1,5 +1,13 @@
 # STATUS
 
+## サムネイルの題の字体・札の自作ロゴの見本(ブリーフ 034)— 2026-12-06 時点
+- 一部完了。本番のコード・既定・既存テストは変えていない。ブランチ `pm/034`
+- 道具: `scripts/thumbnail_font_samples.py`(main の GenreThumbnailGenerator で、字体・一律の改造・札だけを道具の中で差し替えて描く。書体の cmap・name を読んで収録字数とライセンスの記載を index.txt に出す)
+- 見本: `.pm/samples/034/`。候補の書体ファイルが手元に無く入手もできなかったため、題は BIZ UDPゴシック Bold と改造 2 種(太さ size/50・角丸 size/70)だけ。太さは「寝」が潰れる、角丸は効きが小さい
+- 札の自作ロゴ: T1 まる太 / T2 斜め段影 / T3 二色割り。今の推奨は T3(「健康」が潰れず 3 枚揃う)
+- 待ち: 書体ファイルの入手(報告 034 の D1)。置けば `--cand-dir` で同じ道具を流すだけ
+- テスト: 1230 passed / 31 skipped / 0 failed
+
 ## サムネイルの型 genre_panel(ブリーフ 033)— 2026-12-06 時点
 - PM 決定(12/6 17:25): v2 で本番に入れる。ブランチ `pm/033` に実装済み。main へは未マージ。既定は legacy で今の動きは変えない
 - 設定: `video_renderer.thumbnail_style: legacy | genre_panel`・`thumbnail_panel_width / height`(832 / 1024)。Mac で入にするのは `config/thumbnail_panel.overlay.yaml` を**画像段と書き出しの両方**に重ねる(mac_render.overlay.yaml には足していない。032 の試験が中身を固定しているため。報告 033 の D1)
