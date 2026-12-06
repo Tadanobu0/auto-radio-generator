@@ -142,6 +142,56 @@ def read_font_metrics(path: Path, index: int = 0) -> FontMetrics:
     return FontMetrics(units_per_em, win_ascent, win_descent, family)
 
 
+@lru_cache(maxsize=8)
+def read_font_chars(path: Path) -> frozenset:
+    """cmap (format 4 / 12) に載っている文字のコードポイント。TTC は 1 番目 (034)。
+
+    サムネイルの題の字体に題の字が全部あるかを見るのに使う。標準ライブラリだけで読む。
+    """
+    data = Path(path).read_bytes()
+    base = 0
+    if data[:4] == b"ttcf":
+        base = struct.unpack_from(">I", data, 12)[0]
+    num_tables = struct.unpack_from(">H", data, base + 4)[0]
+    cmap = None
+    for i in range(num_tables):
+        tag, _checksum, offset, _length = struct.unpack_from(">4sIII", data, base + 12 + 16 * i)
+        if tag == b"cmap":
+            cmap = offset
+    if cmap is None:
+        raise ValueError("cmap table missing")
+    count = struct.unpack_from(">H", data, cmap + 2)[0]
+    chars: set = set()
+    for i in range(count):
+        sub = cmap + struct.unpack_from(">I", data, cmap + 4 + 8 * i + 4)[0]
+        fmt = struct.unpack_from(">H", data, sub)[0]
+        if fmt == 12:
+            groups = struct.unpack_from(">I", data, sub + 12)[0]
+            for g in range(groups):
+                start, end, _gid = struct.unpack_from(">III", data, sub + 16 + 12 * g)
+                chars.update(range(start, end + 1))
+        elif fmt == 4:
+            segx2 = struct.unpack_from(">H", data, sub + 6)[0]
+            seg = segx2 // 2
+            ends = struct.unpack_from(f">{seg}H", data, sub + 14)
+            starts = struct.unpack_from(f">{seg}H", data, sub + 16 + segx2)
+            deltas = struct.unpack_from(f">{seg}h", data, sub + 16 + 2 * segx2)
+            ro_pos = sub + 16 + 3 * segx2
+            ranges = struct.unpack_from(f">{seg}H", data, ro_pos)
+            for k in range(seg):
+                for c in range(starts[k], ends[k] + 1):
+                    if c == 0xFFFF:
+                        continue
+                    if ranges[k] == 0:
+                        gid = (c + deltas[k]) & 0xFFFF
+                    else:
+                        gid = struct.unpack_from(">H", data, ro_pos + 2 * k + ranges[k] + 2 * (c - starts[k]))[0]
+                        gid = (gid + deltas[k]) & 0xFFFF if gid else 0
+                    if gid:
+                        chars.add(c)
+    return frozenset(chars)
+
+
 def _read_family_name(data: bytes, offset: Optional[int]) -> str:
     """name テーブルの nameID 1 (family)。Windows の英語 → Windows の他 → Mac の順に探す。"""
     if offset is None:

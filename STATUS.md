@@ -1,7 +1,13 @@
 # STATUS
 
 ## サムネイルの題の字体・札の自作ロゴの見本(ブリーフ 034)— 2026-12-06 時点
-- 見本まで完了(PM 12/6 19:51 の追加指示まで)。本番のコード・既定・既存テストは変えていない。ブランチ `pm/034`
+- **本番のコードに入れた(PM 12/6 20:43、D1 = A)**。ブランチ `pm/034`、main へは未マージ。既定(overlay なし)は今までどおり
+  - 設定: `video_renderer.thumbnail_title_font`(ARG_FONT_DIR からのファイル名、既定 "")・`thumbnail_tag_style`(plain | sticker、既定 plain)。`config/thumbnail_panel.overlay.yaml` で Mochiy Pop One + sticker
+  - 字体が無い → 書き出しの字体で WARN。題の字が字体に無い → その題だけ書き出しの字体で WARN。制作日・字幕・章タイトル・日付は変えない
+  - **`~/radio-fonts` に MochiyPopOne-Regular.ttf と OFL-MochiyPopOne.txt を置くのは PM 側**(報告 034 の cp の 1 行。/tmp/arg030_fonts034/radio-v3 に用意した)
+  - 確かめ: `.pm/samples/034/v3/`(本番の経路の 4 枚は v2 の推奨と同じ絵・字が無い時の戻り)。`scripts/thumbnail_title_font_v3.py`
+  - テスト: 1250 passed / 31 skipped / 0 failed(新規 `tests/test_thumbnail_title_font_034.py` 20 件)
+- 以下は見本の段階の記録
 - 道具: `scripts/thumbnail_font_samples.py`(main の GenreThumbnailGenerator で、字体・一律の改造・札だけを道具の中で差し替えて描く。書体の cmap・name を読んで収録字数・常用漢字・ライセンス・RFN を index.txt に出す)
 - 書体: Dela Gothic One・M PLUS 1p Black・Zen Kaku Gothic Antique Black・Mochiy Pop One・RocknRoll One を `arg-font-fetch` で /tmp/arg030_fonts034/dl に。全部 OFL 1.1・RFN なし。M PLUS は JIS 第2水準が 1,319 字欠け、Zen Kaku は常用の 𠮟塡剝頰、RocknRoll は 𠮟 が無い
 - 見本 v2: `.pm/samples/034/v2/`。推奨は題 Mochiy Pop One + 札 T4 ステッカー(字は書体のまま白・札の地を濃い色・札ごと強調色の影)。PM の判断待ち(報告 034 の D1)

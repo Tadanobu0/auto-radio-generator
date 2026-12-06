@@ -13,7 +13,15 @@
 # config/mac_render.overlay.yaml に足さなかったのは、032 の試験がその中身を
 # {video_renderer: {use_gpu: false}} だけと固定しているため (既存の試験を変えない)。
 
+#
+# 034 (PM 12/6 20:43): 題の字体を Mochiy Pop One、札を sticker に。
+# 字体は ARG_FONT_DIR (Mac は ~/radio-fonts) に MochiyPopOne-Regular.ttf を置く (OFL 1.1、OFL-MochiyPopOne.txt も)。
+# 置いていない・題の字が無い時は、その回だけ書き出しの字体 (BIZ UDPゴシック Bold) で描いて処理ログに WARN。
+# 字幕・章タイトル・日付・制作日の札の字体は変えない。
+
 video_renderer:
   thumbnail_style: "genre_panel"
   thumbnail_panel_width: 832
   thumbnail_panel_height: 1024
+  thumbnail_title_font: "MochiyPopOne-Regular.ttf"
+  thumbnail_tag_style: "sticker"

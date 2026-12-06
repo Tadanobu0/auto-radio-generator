@@ -1582,11 +1582,22 @@ async def _generate_thumbnail_assets(
             output_path=thumbnail_path,
             genre=thumbnail_panel.get("genre"),
             emphasis=thumbnail_panel.get("emphasis"),
+            # 034: 題の字体と札の作り（既定は空・plain = 033 のまま）
+            title_font=(getattr(video_config, "thumbnail_title_font", "") or "") if video_config else "",
+            tag_style=(getattr(video_config, "thumbnail_tag_style", "plain") or "plain") if video_config else "plain",
         )
         info = getattr(panel_generator, "last_info", {}) or {}
+        requested = info.get("title_font_requested")
+        if requested and info.get("missing_chars"):
+            callbacks.log(f"[WARN] 題の字体 {requested} に無い字 {info['missing_chars']!r} があるため、"
+                          f"この回の題は {info.get('title_font')} で描きました")
+        elif requested and info.get("title_font") != requested:
+            callbacks.log(f"[WARN] 題の字体 {requested} を使えないため {info.get('title_font')} で描きました"
+                          "（ARG_FONT_DIR とファイルを確かめてください）")
         callbacks.log(
             f"✓ サムネイル画像生成（genre_panel・{info.get('genre')}・強調 {info.get('emphasis') or 'なし'}・"
-            f"{info.get('size')}px {info.get('lines')}）: {thumbnail_path.name}"
+            f"{info.get('size')}px {info.get('lines')}・字体 {info.get('title_font')}・札 {info.get('tag_style')}）: "
+            f"{thumbnail_path.name}"
         )
     else:
         thumbnail_generator = ThumbnailGenerator()
