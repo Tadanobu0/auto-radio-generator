@@ -1502,11 +1502,15 @@ async def _generate_thumbnail_assets(
     skip_thumbnail_in_mock: bool,
     callbacks,
     thumbnail_bg_override: Optional[Path] = None,
+    thumbnail_panel: Optional[dict] = None,
 ) -> tuple[Path, float]:
     """サムネイル背景(FLUX.1 dynamic / static フォールバック)と thumbnail.png を生成する。
 
     thumbnail_bg_override（019）: 渡されたら背景は作らず、その画像を
     <output_base>/thumbnail_bg.png にコピーして使う（thumbnail_background_mode に依らない）。
+    thumbnail_panel（033）: thumbnail_style が genre_panel のときの {"genre", "emphasis"}
+    （thumbnail_panel_options）。背景は縦長・型の見た目で作り、thumbnail.png は
+    GenreThumbnailGenerator で描く。None なら今までどおり（legacy）。
 
     dynamic モードで FLUX.1 生成に失敗した場合は静的背景へフォールバックする。例外の
     握り方・ログ出力・フォールバック条件は原コードと厳密一致（本運用 1 本目で踏んだ経路）。
@@ -1542,7 +1546,7 @@ async def _generate_thumbnail_assets(
             script_summary = script.description[:300] if script.description else theme
 
             # Generate background via FLUX.1
-            thumbnail_bg_generator = ThumbnailBackgroundGenerator(config, output_dir=output_base)
+            thumbnail_bg_generator = _thumbnail_bg_generator(config, output_base, thumbnail_panel)
             thumbnail_bg_path = output_base / "thumbnail_bg.png"
 
             # Use await instead of asyncio.run() to avoid nested event loop error
@@ -1567,6 +1571,23 @@ async def _generate_thumbnail_assets(
     thumbnail_path = output_base / "thumbnail.png"
     if skip_thumbnail_in_mock:
         callbacks.log("[INFO] Mockモード設定によりサムネイル生成をスキップしました")
+    elif thumbnail_panel is not None:
+        from services.media_processing.genre_thumbnail import GenreThumbnailGenerator
+
+        panel_generator = GenreThumbnailGenerator()
+        panel_generator.generate(
+            title=generated_metadata.get("title", script.title),
+            thumbnail_title=generated_metadata.get("thumbnail_title", ""),
+            background_path=background_image,
+            output_path=thumbnail_path,
+            genre=thumbnail_panel.get("genre"),
+            emphasis=thumbnail_panel.get("emphasis"),
+        )
+        info = getattr(panel_generator, "last_info", {}) or {}
+        callbacks.log(
+            f"✓ サムネイル画像生成（genre_panel・{info.get('genre')}・強調 {info.get('emphasis') or 'なし'}・"
+            f"{info.get('size')}px {info.get('lines')}）: {thumbnail_path.name}"
+        )
     else:
         thumbnail_generator = ThumbnailGenerator()
         thumbnail_generator.generate(
@@ -1581,6 +1602,37 @@ async def _generate_thumbnail_assets(
 
 
 THUMBNAIL_BG_FILENAME = "thumbnail_bg.png"
+
+
+def thumbnail_panel_options(config: AppConfig, external_phase_result=None, log_fn=None) -> Optional[dict]:
+    """サムネイルの型（033）。video_renderer.thumbnail_style が genre_panel のときだけ
+    {"genre", "emphasis"}（VerifiedScript.metadata の thumbnail_genre / thumbnail_emphasis を
+    正規化した物。台本が無ければ life・強調なし）。legacy（既定）・知らない値は None。
+    """
+    from services.media_processing.genre_thumbnail import (
+        STYLE_GENRE_PANEL,
+        STYLE_LEGACY,
+        panel_fields_from_verified_script,
+    )
+
+    video_config = getattr(config.yaml, "video_renderer", None)
+    style = (getattr(video_config, "thumbnail_style", STYLE_LEGACY) or STYLE_LEGACY) if video_config else STYLE_LEGACY
+    if style != STYLE_GENRE_PANEL:
+        if style != STYLE_LEGACY and log_fn:
+            log_fn(f"[WARN] 知らない thumbnail_style={style!r} のため legacy で作ります")
+        return None
+    vs = getattr(external_phase_result, "verified_script", None) if external_phase_result else None
+    fields = panel_fields_from_verified_script(vs)
+    if log_fn:
+        log_fn(f"[INFO] サムネイルの型: genre_panel（{fields['genre']}・強調 {fields['emphasis'] or 'なし'}）")
+    return fields
+
+
+def _thumbnail_bg_generator(config: AppConfig, output_base: Path, thumbnail_panel: Optional[dict]):
+    """サムネイル背景の生成器。genre_panel のときだけ型を渡す（legacy は今までと同じ呼び方）。"""
+    if thumbnail_panel is None:
+        return ThumbnailBackgroundGenerator(config, output_dir=output_base)
+    return ThumbnailBackgroundGenerator(config, output_dir=output_base, panel_genre=thumbnail_panel.get("genre"))
 
 
 def _use_given_thumbnail_bg(source: Path, output_base: Path, callbacks) -> Path:
@@ -1606,8 +1658,11 @@ async def generate_images_only_thumbnail_bg(
     script,
     visual_identity,
     callbacks,
+    thumbnail_panel: Optional[dict] = None,
 ) -> tuple[Optional[Path], float, list[str]]:
     """画像だけを作る実行（018）で、サムネイル背景 <output_base>/thumbnail_bg.png を作る。
+
+    thumbnail_panel（033）: genre_panel のときは縦長・型の見た目で作る（None なら今までどおり）。
 
     書き出しは Mac 側（radio_director）がこの画像を --thumbnail-bg で使う。
     作るかどうかは本番と同じ video_renderer.thumbnail_background_mode で決める（"dynamic" のときだけ）。
@@ -1628,7 +1683,7 @@ async def generate_images_only_thumbnail_bg(
         callbacks.log("[INFO] サムネイル背景を生成中（画像だけを作る実行）...")
         description = getattr(script, "description", "") or ""
         title = getattr(script, "title", None)
-        generator = ThumbnailBackgroundGenerator(config, output_dir=output_base)
+        generator = _thumbnail_bg_generator(config, output_base, thumbnail_panel)
         image_path = await generator.generate(
             theme=theme,
             script_summary=description[:300] if description else (theme or title or ""),
@@ -1672,8 +1727,12 @@ async def generate_images_only_thumbnail_candidates(
     visual_identity,
     callbacks,
     scene_options,
+    thumbnail_panel: Optional[dict] = None,
 ) -> tuple[Optional[Path], float, list[str], Optional[dict]]:
     """画像だけを作る実行で、サムネイル背景を N 枚の候補と一覧画像で作る（021）。
+
+    thumbnail_panel（033）: genre_panel のときは縦長・型の見た目で作り、scene_images.json の
+    thumbnail_bg に thumbnail_style / thumbnail_genre を足す（None なら今までどおり）。
 
     - 作るかどうかは 018 と同じ（thumbnail_background_mode が "dynamic" のときだけ）
     - 候補は <output_base>/thumbnail_bg_candidates/thumbnail_bg_cK.png、一覧画像は同じ場所の
@@ -1726,7 +1785,9 @@ async def generate_images_only_thumbnail_candidates(
             description = getattr(script, "description", "") or ""
             title = getattr(script, "title", None)
             summary = description[:300] if description else (theme or title or "")
-            generator = ThumbnailBackgroundGenerator(config, output_dir=output_base)
+            generator = _thumbnail_bg_generator(config, output_base, thumbnail_panel)
+            if thumbnail_panel is not None:
+                info.update(thumbnail_style="genre_panel", thumbnail_genre=thumbnail_panel.get("genre"))
             if override is not None:
                 prompt = override
                 info["prompt_override"] = {"kind": "prompt", "text": override}
@@ -2294,6 +2355,9 @@ def run_workflow_sync(
                 run_warnings += list(images_result.warnings)
                 # サムネイル背景も作る（018）。失敗しても警告だけにして場面画像の結果は返す
                 thumbnail_info = None
+                # サムネイルの型（033）。legacy（既定）なら引数を足さない（今までと同じ呼び方）
+                _panel = thumbnail_panel_options(config, external_phase_result, callbacks.log)
+                _panel_kw = {"thumbnail_panel": _panel} if _panel is not None else {}
                 if wants_thumbnail_candidates(scene_options):
                     # 候補の形で作る（021）
                     (
@@ -2306,6 +2370,7 @@ def run_workflow_sync(
                         visual_identity=scripting_result.visual_identity,
                         callbacks=callbacks,
                         scene_options=scene_options,
+                        **_panel_kw,
                     )
                 else:
                     thumbnail_bg_path, thumbnail_bg_time, thumbnail_bg_warnings = await generate_images_only_thumbnail_bg(
@@ -2315,6 +2380,7 @@ def run_workflow_sync(
                         script=scripting_result.script,
                         visual_identity=scripting_result.visual_identity,
                         callbacks=callbacks,
+                        **_panel_kw,
                     )
                 run_warnings += thumbnail_bg_warnings
                 total_usage.thumbnail_bg_generation_time = thumbnail_bg_time
@@ -2403,6 +2469,8 @@ def run_workflow_sync(
             )
 
             # サムネイル生成（背景: FLUX.1 dynamic / static フォールバック）
+            # サムネイルの型（033）。legacy（既定）なら引数を足さない（今までと同じ呼び方）
+            _panel = thumbnail_panel_options(config, external_phase_result, callbacks.log)
             thumbnail_path, thumbnail_bg_generation_time = await _generate_thumbnail_assets(
                 config=config,
                 output_base=output_base,
@@ -2414,6 +2482,7 @@ def run_workflow_sync(
                 skip_thumbnail_in_mock=skip_thumbnail_in_mock,
                 callbacks=callbacks,
                 **({"thumbnail_bg_override": thumbnail_bg_override} if thumbnail_bg_override is not None else {}),
+                **({"thumbnail_panel": _panel} if _panel is not None else {}),
             )
             total_usage.thumbnail_bg_generation_time = thumbnail_bg_generation_time
 

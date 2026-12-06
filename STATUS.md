@@ -1,5 +1,23 @@
 # STATUS
 
+## サムネイルの型 genre_panel(ブリーフ 033)— 2026-12-06 時点
+- PM 決定(12/6 17:25): v2 で本番に入れる。ブランチ `pm/033` に実装済み。main へは未マージ。既定は legacy で今の動きは変えない
+- 設定: `video_renderer.thumbnail_style: legacy | genre_panel`・`thumbnail_panel_width / height`(832 / 1024)。Mac で入にするのは `config/thumbnail_panel.overlay.yaml` を**画像段と書き出しの両方**に重ねる(mac_render.overlay.yaml には足していない。032 の試験が中身を固定しているため。報告 033 の D1)
+- 台本: `VideoMetadata.thumbnail_genre`("health" | "it" | "life"、無い・知らない → life)・`thumbnail_emphasis`(題に含まれなければ強調なし)
+- コード: `services/media_processing/genre_thumbnail.py`(描画・分け方・型・GENRE_LOOK)、`ThumbnailBackgroundGenerator(panel_genre=)`、`ImagePromptGenerator._compose_thumbnail_panel_prompt`、workflow の `thumbnail_panel_options`。v2 の直し: 太らせる縁 1/40 → 1/90、IT の画面は暗いガラス
+- 確かめ: `.pm/samples/033/v3/`(本番の経路の原寸 4 枚・v2 との比較・拡大)。`scripts/thumbnail_panel_v3.py`
+- テスト: 1230 passed / 31 skipped / 0 failed(新規 `tests/test_thumbnail_genre_panel_033.py` 32 件。既存の試験は変えていない)
+
+## サムネイルの新しい型の見本(ブリーフ 033)— 2026-12-06 時点
+- 見本づくりの段階の記録(本番の既定は変えていない)
+- 型: 健康(橙・丸い札・明るい暖色の場面)/ IT(濃い青・角の札・暗い背景に機器の光)/ くらし(緑・屋根の札・部屋と家電)。案: A 縁取り / B 座布団 / C 色面 / R 色面で背景は今の回の物
+- PM 決定(12/6 16:07): C(背景は型ごとに作り直す。R は採らない)。色は今のまま
+- v2(直した C): 1〜3 行で色面いっぱいに一番大きくなる分け方、右の面の背景は 832x1024 の縦長で主役を真ん中に作って縮めて貼る。幅 320px の字は 33.5〜40.5px(今の型 16〜40px、前回の C 20.5〜24.5px)。見本は `.pm/samples/033/v2/`(`C2_*.png`・`compare_list.jpg`)。`scripts/thumbnail_style_samples.py --v2`・`scripts/thumbnail_style_bg.py --portrait --size 832x1024`
+- 一覧画像: `.pm/samples/033/`(回ごと `1_episode_*`、幅 320px の `2_list_*`、推奨の原寸 `3_recommended_C_*`)
+- 道具: `scripts/thumbnail_style_samples.py`(見本と一覧)・`scripts/thumbnail_style_bg.py`(型ごとの背景を ComfyUIClient + overlay で作る)
+- 調べた結果: 11/24 以降が小さく見えるのは、題の長い文節で字が縮む(12/5 は 65px)のと、024 の構図で LLM が淡い壁を選び、それを 0.5 倍に暗くしてぼかすため。ジャンルの材料は ARG の VerifiedScript / ResearchBrief に欄が無く、サムネイルの段まで届いていない
+- テスト: 1198 passed / 31 skipped / 0 failed
+
 ## Mac の書き出し用の overlay・1 枚画像の経路で NVENC を使わない(ブリーフ 032)— 2026-12-05 時点
 - ブランチ `pm/032` に実装済み。main へは未マージ。config.yaml の既定値(Windows の値、`use_gpu: true`)は変えていない
 - `config/mac_render.overlay.yaml` を新規。中身は `video_renderer.use_gpu: false` だけ(Mac の書き出しで常に使う設定の置き場)。**Mac の書き出しは radio_director がこの overlay を常に先頭に重ねる前提**(`config/mac_render.overlay.yaml,config/mac_audio.overlay.yaml`)。radio_director 側の 1 行は別ジョブ

@@ -21,15 +21,23 @@ class ThumbnailBackgroundGenerator:
     Generates eye-catching background images for YouTube thumbnails
     based on video theme and script content.
     """
-    
-    def __init__(self, config: AppConfig, output_dir: Optional[Path] = None):
+
+    # genre_panel の型 (033)。None = 今までの背景。クラスにも置くのは __new__ で作る試験のため
+    panel_genre: Optional[str] = None
+
+    def __init__(self, config: AppConfig, output_dir: Optional[Path] = None, panel_genre: Optional[str] = None):
         """Initialize thumbnail background generator
-        
+
         Args:
             config: Application configuration
             output_dir: Optional output directory for PromptOps logging
+            panel_genre: thumbnail_style "genre_panel" (033): the genre (health / it / life) of
+                the episode. The background is then made portrait (video_renderer
+                thumbnail_panel_width x height) with the object large in the center and the
+                genre look. None = the 024 background as before.
         """
         self.config = config
+        self.panel_genre = panel_genre
         self.prompt_generator = ImagePromptGenerator(config)
         
         # Get image provider from config with defensive fallback
@@ -54,6 +62,16 @@ class ThumbnailBackgroundGenerator:
         
         # Legacy support: flux_client attribute for backward compatibility
         self.flux_client = self.image_client
+
+        if panel_genre is not None:
+            # 033: only the size changes (the destination, workflow, steps etc. stay as configured)
+            video = getattr(config.yaml, "video_renderer", None)
+            self.image_client.width = int(getattr(video, "thumbnail_panel_width", 832) or 832)
+            self.image_client.height = int(getattr(video, "thumbnail_panel_height", 1024) or 1024)
+            logger.info(
+                f"Thumbnail background for genre_panel ({panel_genre}): "
+                f"{self.image_client.width}x{self.image_client.height}"
+            )
         
         # Initialize PromptOps logger (optional, fail-safe)
         self.logger = None
@@ -149,6 +167,7 @@ class ThumbnailBackgroundGenerator:
             script_summary=script_summary,
             topic_title=topic_title,
             visual_identity=visual_identity,
+            **({"panel_genre": self.panel_genre} if self.panel_genre is not None else {}),
         )
 
     async def check_availability(self) -> bool:

@@ -543,6 +543,12 @@ class VideoRendererConfig(BaseModel):
     # 背景画像生成設定
     background_mode: str = "static"  # "static" or "dynamic"
     thumbnail_background_mode: str = "static"  # "static" or "dynamic"
+    # サムネイルの型 (033): "legacy" = 今までの ThumbnailGenerator (中央の白字・赤い制作日の札)、
+    # "genre_panel" = 型 (健康 / IT / くらし) の色面に題を大きく置き、右の面に縦長の背景を貼る。
+    # genre_panel のときはサムネイル背景も縦長 (thumbnail_panel_width x height) で主役を真ん中に作る
+    thumbnail_style: str = "legacy"
+    thumbnail_panel_width: int = 832
+    thumbnail_panel_height: int = 1024
     # 章の中の場面分割(1 章を約 scene_target_sec ごとに 1 枚、1〜max_scenes_per_chapter 枚)
     scene_target_sec: float = 90.0
     max_scenes_per_chapter: int = 4
